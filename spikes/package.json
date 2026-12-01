@@ -1,0 +1,32 @@
+{
+  "name": "dry-run-feasibility-spikes",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Forge platform feasibility spikes for Dry Run (Codegeist 2026)",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "audit:uikit": "node s8-uikit/audit-components.mjs",
+    "validate:manifests": "node validate-manifests.mjs",
+    "seed:dry-run": "tsx s10-seeding/seed-jira.ts --dry-run"
+  },
+  "dependencies": {
+    "@forge/api": "^8.5.1",
+    "@forge/bridge": "^7.4.0",
+    "@forge/events": "^3.0.11",
+    "@forge/llm": "^1.1.0",
+    "@forge/react": "^12.6.0",
+    "@forge/resolver": "^2.0.2",
+    "@forge/sql": "^4.0.11",
+    "@forge/teamwork-graph": "^5.4.1",
+    "react": "^18.3.1"
+  },
+  "devDependencies": {
+    "@forge/cli": "^16.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^18.3.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.0"
+  }
+}

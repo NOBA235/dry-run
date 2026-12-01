@@ -1,0 +1,25 @@
+modules:
+  llm:
+    - key: dry-run-spike-llm
+      model:
+        - claude
+  function:
+    - key: run-s1-benchmark
+      handler: index.runBenchmark
+      timeoutSeconds: 300
+  jira:adminPage:
+    - key: s1-llm-runner
+      resource: main
+      resolver:
+        function: run-s1-benchmark
+      render: native
+      title: "S1 Spike: Forge LLM Benchmark"
+
+resources:
+  - key: main
+    path: frontend.tsx
+
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000001
+  runtime:
+    name: nodejs24.x

@@ -1,0 +1,38 @@
+# Architecture & Engineering Decisions
+
+Decisions are recorded chronologically with context, evidence, and trade-offs.
+
+---
+
+## DEC-001: Forge Node.js Runtime — `nodejs24.x`
+- **Date**: 2026-12-01 (Feasibility Validation)
+- **Decision**: Target `nodejs24.x` in `manifest.yml` (`app.runtime.name: nodejs24.x`).
+- **Evidence**: Verified on `developer.atlassian.com` that `nodejs24.x` is Atlassian's recommended native Node runtime (`nodejs22.x` also supported; `nodejs20.x` reached EOL April 30, 2026). Matches local Node `v24.20.0`.
+
+## DEC-002: Submit-Time Surface — Primary `jira:issuePanel`, Optional Fallback `avi:jira:updated:issue` Trigger
+- **Date**: 2026-12-01 (Spike S2)
+- **Decision**:
+  - **Primary**: `jira:issuePanel` with an explicit "Run Dry Run" action and rich cited objection cards.
+  - **Optional fallback**: `avi:jira:updated:issue` trigger with manifest `filter.expression` + `filter.ignoreSelf: true` to post an ADF summary comment when an issue enters the review status.
+  - **Not primary**: `jira:workflowValidator` (skipped or strictly opt-in).
+- **Rationale**: `jira:workflowValidator` only works on company-managed projects, can only return a plain-text `errorMessage` (no rich cards/links/citations), and hard-blocking transitions conflicts with Principle P8 ("helps submitters, does not replace reviewers"). `avi:jira:updated:issue` has up to a 3-minute async delivery delay, making it unsuitable for synchronous pre-submit feedback, though useful as a post-transition nudge.
+
+## DEC-003: Jira Backfill Endpoint & Sub-Entity Pagination
+- **Date**: 2026-12-01 (Spike S3)
+- **Decision**: Use `POST /rest/api/3/search/jql` with sequential `nextPageToken` cursor pagination (no `startAt`). Whenever an issue reports `comments.total > 20` or `changelog.total > 20`, fetch remaining items via dedicated `GET /rest/api/3/issue/{key}/comment` and `GET /rest/api/3/issue/{key}/changelog` endpoints. Configure async queue consumer with `timeoutSeconds: 900` and batch size 10–20 issues per queue event.
+- **Evidence**: Verified on `developer.atlassian.com` that `/rest/api/3/search/jql` caps expanded comments and changelog items at 20 per issue, and `@forge/events` v3 allows up to 50 events/push (200 KB total, 100 KB per event when `timeoutSeconds > 55`) and 500 events/min.
+
+## DEC-004: Teamwork Graph — Keep `graph:connector`, Drop Teamwork Graph API Reads (`requestTeamworkGraph`)
+- **Date**: 2026-12-01 (Spikes S6 & S7)
+- **Decision**: Publish playbook entries via `graph:connector` (`@forge/teamwork-graph` `setObjects` with `atlassian:document`) and **do not** include Teamwork Graph API reads (`requestTeamworkGraph`) in the main Dry Run app.
+- **Evidence**: Atlassian developer documentation explicitly states that `graph:connector` (write/ingest) and Teamwork Graph API (`requestTeamworkGraph` reads) are **mutually exclusive within a single Forge app**. Dry Run already reads Jira issues/comments and linked Confluence pages directly via `@forge/api` (`asUser()`), so Teamwork Graph reads are unnecessary while `graph:connector` surfaces playbooks directly in Rovo Search/Chat.
+
+## DEC-005: UI Kit Only (No Custom UI Needed for Backtest)
+- **Date**: 2026-12-01 (Spike S8)
+- **Decision**: Build all UI surfaces — including the Backtest visualization — in pure Forge UI Kit (`@forge/react` v12.6.0).
+- **Rationale**: Verified exported components from `@forge/react` (confirmed by S8 audit script), including `DynamicTable`, `Lozenge`, `ProgressBar`, `ProgressTracker`, `Modal` stack, `SectionMessage`, `EmptyState`, `Tabs`, `Badge`, and 7 native chart components (`BarChart`, `HorizontalBarChart`, `StackBarChart`, `HorizontalStackBarChart`, `LineChart`, `PieChart`, `DonutChart`). Avoiding Custom UI keeps bundle size small, preserves native ADS styling and dark mode, and eliminates static asset build complexity.
+
+## DEC-006: Forge LLM Model Selection Baseline
+- **Date**: 2026-12-01 (Spike S1)
+- **Decision**: Default candidate model is `claude-haiku-5-5` (5 input / 5 output credits per 1M tokens → $0.50/1M input, $2.50/1M output — half the cost of `claude-haiku-4-5-20251001` at $1/$5). Query `@forge/llm`'s `list()` dynamically at runtime to confirm active model IDs and credit rates; escalate to Sonnet (`claude-sonnet-4-6` / `claude-sonnet-5-5`) only if extraction evaluation shows clustering needs it.
+- **Pending**: Live Haiku vs Sonnet JSON validity & citation accuracy benchmark once Forge CLI is logged into the dev site.

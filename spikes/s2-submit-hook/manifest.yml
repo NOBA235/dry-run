@@ -1,0 +1,50 @@
+modules:
+  # (a) Jira Workflow Validator (company-managed projects only, plain-text errorMessage)
+  jira:workflowValidator:
+    - key: s2-dry-run-validator
+      name: "S2 Spike: Dry Run Validator"
+      description: "Tests what a Forge function workflow validator can display to a submitter."
+      function: validator-fn
+
+  # (b) Jira Issue Panel (PRIMARY — works in company + team managed, rich cited UI Kit cards)
+  jira:issuePanel:
+    - key: s2-dry-run-panel
+      resource: panel-ui
+      resolver:
+        function: panel-resolver-fn
+      render: native
+      viewportSize: medium
+      title: "Dry Run (S2 Spike)"
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  # (c) Transition Event Trigger (OPTIONAL FALLBACK — async up to 3 min delay, posts ADF comment)
+  trigger:
+    - key: s2-transition-trigger
+      function: transition-trigger-fn
+      events:
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
+        expression: "event.changelog.items.some(item => item.field == 'status' && item.toString == 'In Legal Review')"
+
+  function:
+    - key: validator-fn
+      handler: index.validatorHandler
+    - key: panel-resolver-fn
+      handler: index.panelResolver
+    - key: transition-trigger-fn
+      handler: index.transitionTriggerHandler
+
+resources:
+  - key: panel-ui
+    path: frontend.tsx
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000002
+  runtime:
+    name: nodejs24.x

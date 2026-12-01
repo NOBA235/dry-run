@@ -1,0 +1,21 @@
+modules:
+  consumer:
+    - key: s3-backfill-consumer
+      queue: s3-backfill-queue
+      function: backfill-consumer-fn
+
+  function:
+    - key: start-backfill-fn
+      handler: index.startBackfill
+    - key: backfill-consumer-fn
+      handler: index.consumeBackfillBatch
+      timeoutSeconds: 900
+
+permissions:
+  scopes:
+    - read:jira-work
+
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000003
+  runtime:
+    name: nodejs24.x

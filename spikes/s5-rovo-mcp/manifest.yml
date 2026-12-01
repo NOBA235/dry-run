@@ -1,0 +1,28 @@
+modules:
+  rovo:mcp:
+    - key: s5-dry-run-mcp
+      name: "Dry Run S5 Hello MCP"
+      tools:
+        - s5-hello-action
+
+  action:
+    - key: s5-hello-action
+      name: "Dry Run Hello Tool"
+      function: s5-hello-fn
+      actionVerb: GET
+      description: "Returns a deterministic hello response proving rovo:mcp external invocation works."
+      inputs:
+        callerName:
+          title: "Caller Name"
+          type: string
+          required: false
+          description: "Optional name of the MCP client invoking this spike tool."
+
+  function:
+    - key: s5-hello-fn
+      handler: index.helloMcpTool
+
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000005
+  runtime:
+    name: nodejs24.x

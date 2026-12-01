@@ -1,0 +1,39 @@
+modules:
+  rovo:agent:
+    - key: s4-dry-run-coach-spike
+      name: "Dry Run Coach (S4 Spike)"
+      description: "Rehearsal coach that cites historical review objections from a team's playbook."
+      prompt: >
+        You are Dry Run Coach. Answer questions about what a reviewing team typically sends back
+        ONLY using data returned by the get-spike-playbook action.
+        Rules:
+        1. Always cite the exact Jira issue key and comment ID for every objection you mention.
+        2. Never invent objections or guess when no playbook exists for a scope.
+        3. Use supportive wording ("likely objections"), never "will be rejected".
+        4. Never attribute objections to individual people.
+      conversationStarters:
+        - "What does Legal usually send back?"
+      actions:
+        - get-spike-playbook
+
+  action:
+    - key: get-spike-playbook
+      name: "Get Spike Playbook"
+      function: s4-playbook-fn
+      actionVerb: GET
+      description: "Returns cited historical objection categories for a review queue scope."
+      inputs:
+        reviewQueue:
+          title: "Review Queue"
+          type: string
+          required: true
+          description: "Name of the reviewing queue (e.g. Legal Review Queue)."
+
+  function:
+    - key: s4-playbook-fn
+      handler: index.getSpikePlaybook
+
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000004
+  runtime:
+    name: nodejs24.x

@@ -1,0 +1,52 @@
+modules:
+  graph:connector:
+    - key: s6-dry-run-playbook-connector
+      name: "Dry Run Playbooks (S6 Spike)"
+      icons:
+        light: resource:icon-light
+        dark: resource:icon-dark
+      objectTypes:
+        - atlassian:document
+      capabilities:
+        replicatesPermissions: false
+        syncFidelity: upsert
+        supportsIncrementalSync: false
+      datasource:
+        formConfiguration:
+          form:
+            - key: scopeSettings
+              type: header
+              title: "Dry Run Playbook Connector"
+              description: "Publishes aggregate Dry Run review playbooks (no external network calls) into Teamwork Graph."
+              properties:
+                - key: jiraProjectKey
+                  label: "Linked Jira Project Key"
+                  type: string
+                  isRequired: true
+          validateConnection:
+            function: validate-connection-fn
+        onConnectionChange:
+          function: on-connection-change-fn
+      orchestration:
+        taskRunner:
+          function: task-runner-fn
+
+  function:
+    - key: validate-connection-fn
+      handler: index.validateConnection
+    - key: on-connection-change-fn
+      handler: index.onConnectionChange
+    - key: task-runner-fn
+      handler: index.taskRunner
+      timeoutSeconds: 300
+
+resources:
+  - key: icon-light
+    path: icon.svg
+  - key: icon-dark
+    path: icon.svg
+
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000006
+  runtime:
+    name: nodejs24.x

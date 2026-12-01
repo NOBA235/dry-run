@@ -1,0 +1,314 @@
+{
+  "schemaVersion": "1.0",
+  "isSampleData": true,
+  "label": "Sample data",
+  "generatedAt": "2026-12-01T00:00:00.000Z",
+  "scope": {
+    "id": "sample-mkt-legal",
+    "name": "Marketing -> Legal Review Queue",
+    "projectKey": "MKT",
+    "reviewQueueName": "Legal Review Queue",
+    "submittedStatus": "In Legal Review",
+    "returnedStatus": "Changes Requested",
+    "approvedStatus": "Approved"
+  },
+  "summary": {
+    "totalIssues": 30,
+    "completedCycles": 27,
+    "returnedCycles": 19,
+    "approvedFirstTryCycles": 8,
+    "inReviewCount": 3
+  },
+  "playbook": [
+    {
+      "categoryKey": "legal-disclaimer",
+      "label": "Missing required legal disclaimer or terms link",
+      "severity": "high",
+      "returnedCycleCount": 9,
+      "totalReturnedCycles": 19,
+      "fixHint": "Add the standard footer disclaimer and link to the current campaign Terms & Conditions page.",
+      "citations": [
+        {
+          "issueKey": "MKT-102",
+          "commentId": "c-2-3",
+          "paraphrase": "Footer is missing standard promotional terms link and company physical mailing address."
+        },
+        {
+          "issueKey": "MKT-105",
+          "commentId": "c-5-r2",
+          "paraphrase": "Ad copy now cites the study, but the destination landing page still lacks the footnote disclaimer (\"Results vary by team size\")."
+        },
+        {
+          "issueKey": "MKT-106",
+          "commentId": "c-6-3",
+          "paraphrase": "Add required terms URL at the bottom of the giveaway card."
+        }
+      ]
+    },
+    {
+      "categoryKey": "claim-substantiation",
+      "label": "Missing comparative claim substantiation",
+      "severity": "high",
+      "returnedCycleCount": 8,
+      "totalReturnedCycles": 19,
+      "fixHint": "Attach dated source data or replace superlatives (\"fastest\", \"#1\", \"guaranteed\") with qualified wording.",
+      "citations": [
+        {
+          "issueKey": "MKT-101",
+          "commentId": "c-1-2",
+          "paraphrase": "Headline claims \"fastest workflow tool in the industry\" with no benchmark study or dated citation attached."
+        },
+        {
+          "issueKey": "MKT-104",
+          "commentId": "c-4-2",
+          "paraphrase": "\"3x faster deployments\" metric needs the signed customer quote confirmation and measurement period."
+        },
+        {
+          "issueKey": "MKT-105",
+          "commentId": "c-5-2",
+          "paraphrase": "\"Cut review cycles by 60%\" is an unsubstantiated performance claim. Cite the internal study sample size or qualify as \"up to\" with source."
+        }
+      ]
+    },
+    {
+      "categoryKey": "privacy-consent",
+      "label": "Missing privacy notice or opt-out language",
+      "severity": "high",
+      "returnedCycleCount": 6,
+      "totalReturnedCycles": 19,
+      "fixHint": "Add the privacy policy link and explicit unsubscribe / opt-out copy for lead-capture forms and emails.",
+      "citations": [
+        {
+          "issueKey": "MKT-101",
+          "commentId": "c-1-3",
+          "paraphrase": "Lead-capture form collects work email without linking our Privacy Notice or marketing opt-in language."
+        },
+        {
+          "issueKey": "MKT-103",
+          "commentId": "c-3-3",
+          "paraphrase": "Registration shares attendee emails with CloudCo; explicit third-party data sharing consent copy is required."
+        },
+        {
+          "issueKey": "MKT-109",
+          "commentId": "c-9-2",
+          "paraphrase": "EU/UK newsletter template is missing the one-click unsubscribe link and GDPR lawful-basis footer."
+        }
+      ]
+    },
+    {
+      "categoryKey": "promo-eligibility",
+      "label": "Unclear promotional offer dates or eligibility",
+      "severity": "medium",
+      "returnedCycleCount": 6,
+      "totalReturnedCycles": 19,
+      "fixHint": "Specify exact start/end dates with timezone, eligible regions, and exclusion rules.",
+      "citations": [
+        {
+          "issueKey": "MKT-102",
+          "commentId": "c-2-2",
+          "paraphrase": "Offer states \"20% off\" but omits expiration date, timezone, and whether enterprise renewals are excluded."
+        },
+        {
+          "issueKey": "MKT-106",
+          "commentId": "c-6-2",
+          "paraphrase": "Giveaway QR flyer omits official sweepstakes rules, no-purchase-necessary notice, and eligible jurisdictions."
+        },
+        {
+          "issueKey": "MKT-109",
+          "commentId": "c-9-3",
+          "paraphrase": "Referral bonus section needs exact payout cap and program end date."
+        }
+      ]
+    },
+    {
+      "categoryKey": "third-party-trademark",
+      "label": "Unapproved third-party logo or trademark usage",
+      "severity": "medium",
+      "returnedCycleCount": 5,
+      "totalReturnedCycles": 19,
+      "fixHint": "Include written partner brand approval or remove third-party logos and trademarked product names.",
+      "citations": [
+        {
+          "issueKey": "MKT-103",
+          "commentId": "c-3-2",
+          "paraphrase": "CloudCo logo is displayed on the hero banner without written co-branding approval attached to this ticket."
+        },
+        {
+          "issueKey": "MKT-104",
+          "commentId": "c-4-3",
+          "paraphrase": "Need FinBank brand-usage sign-off email on file before publishing their logo."
+        },
+        {
+          "issueKey": "MKT-108",
+          "commentId": "c-8-3",
+          "paraphrase": "Add trademark attribution notice stating CompetitorX is a trademark of its respective owner."
+        }
+      ]
+    }
+  ],
+  "backtest": {
+    "splitMethod": "time_80_20",
+    "isApproximate": true,
+    "approximateReason": "Sample fixture uses precomputed submission snapshots without Jira field-level revision diffs.",
+    "learnCycleCount": 21,
+    "testCycleCount": 6,
+    "supportThreshold": 3,
+    "topK": 5,
+    "truePositives": 4,
+    "falsePositives": 4,
+    "falseNegatives": 1,
+    "recall": 0.8,
+    "precision": 0.5
+  },
+  "sampleRehearsals": [
+    {
+      "issueKey": "MKT-128",
+      "summary": "Q4 Security Compliance One-Pager (Draft)",
+      "llmCallsUsed": 0,
+      "mode": "sample_precomputed",
+      "likelyObjections": []
+    },
+    {
+      "issueKey": "MKT-129",
+      "summary": "New Year Bundle Promotion Email (Draft)",
+      "llmCallsUsed": 0,
+      "mode": "sample_precomputed",
+      "likelyObjections": [
+        {
+          "categoryKey": "legal-disclaimer",
+          "label": "Missing required legal disclaimer or terms link",
+          "countText": "Returned in 9 of 19 returned requests",
+          "fixHint": "Add the standard footer disclaimer and link to the current campaign Terms & Conditions page.",
+          "evidenceSnippet": "Email announcing 25% bundle savings for teams upgrading before end of January.",
+          "citations": [
+            {
+              "issueKey": "MKT-102",
+              "commentId": "c-2-3"
+            },
+            {
+              "issueKey": "MKT-105",
+              "commentId": "c-5-r2"
+            },
+            {
+              "issueKey": "MKT-106",
+              "commentId": "c-6-3"
+            }
+          ]
+        },
+        {
+          "categoryKey": "third-party-trademark",
+          "label": "Unapproved third-party logo or trademark usage",
+          "countText": "Returned in 5 of 19 returned requests",
+          "fixHint": "Include written partner brand approval or remove third-party logos and trademarked product names.",
+          "evidenceSnippet": "Email announcing 25% bundle savings for teams upgrading before end of January.",
+          "citations": [
+            {
+              "issueKey": "MKT-103",
+              "commentId": "c-3-2"
+            },
+            {
+              "issueKey": "MKT-104",
+              "commentId": "c-4-3"
+            },
+            {
+              "issueKey": "MKT-108",
+              "commentId": "c-8-3"
+            }
+          ]
+        },
+        {
+          "categoryKey": "privacy-consent",
+          "label": "Missing privacy notice or opt-out language",
+          "countText": "Returned in 6 of 19 returned requests",
+          "fixHint": "Add the privacy policy link and explicit unsubscribe / opt-out copy for lead-capture forms and emails.",
+          "evidenceSnippet": "Email announcing 25% bundle savings for teams upgrading before end of January.",
+          "citations": [
+            {
+              "issueKey": "MKT-101",
+              "commentId": "c-1-3"
+            },
+            {
+              "issueKey": "MKT-103",
+              "commentId": "c-3-3"
+            },
+            {
+              "issueKey": "MKT-109",
+              "commentId": "c-9-2"
+            }
+          ]
+        },
+        {
+          "categoryKey": "promo-eligibility",
+          "label": "Unclear promotional offer dates or eligibility",
+          "countText": "Returned in 6 of 19 returned requests",
+          "fixHint": "Specify exact start/end dates with timezone, eligible regions, and exclusion rules.",
+          "evidenceSnippet": "Email announcing 25% bundle savings for teams upgrading before end of January.",
+          "citations": [
+            {
+              "issueKey": "MKT-102",
+              "commentId": "c-2-2"
+            },
+            {
+              "issueKey": "MKT-106",
+              "commentId": "c-6-2"
+            },
+            {
+              "issueKey": "MKT-109",
+              "commentId": "c-9-3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "issueKey": "MKT-130",
+      "summary": "Partner Ecosystem Infographic (Draft)",
+      "llmCallsUsed": 0,
+      "mode": "sample_precomputed",
+      "likelyObjections": [
+        {
+          "categoryKey": "claim-substantiation",
+          "label": "Missing comparative claim substantiation",
+          "countText": "Returned in 8 of 19 returned requests",
+          "fixHint": "Attach dated source data or replace superlatives (\"fastest\", \"#1\", \"guaranteed\") with qualified wording.",
+          "evidenceSnippet": "Social graphic showcasing 12 integration partner logos and \"fastest integration setup\".",
+          "citations": [
+            {
+              "issueKey": "MKT-101",
+              "commentId": "c-1-2"
+            },
+            {
+              "issueKey": "MKT-104",
+              "commentId": "c-4-2"
+            },
+            {
+              "issueKey": "MKT-105",
+              "commentId": "c-5-2"
+            }
+          ]
+        },
+        {
+          "categoryKey": "third-party-trademark",
+          "label": "Unapproved third-party logo or trademark usage",
+          "countText": "Returned in 5 of 19 returned requests",
+          "fixHint": "Include written partner brand approval or remove third-party logos and trademarked product names.",
+          "evidenceSnippet": "Social graphic showcasing 12 integration partner logos and \"fastest integration setup\".",
+          "citations": [
+            {
+              "issueKey": "MKT-103",
+              "commentId": "c-3-2"
+            },
+            {
+              "issueKey": "MKT-104",
+              "commentId": "c-4-3"
+            },
+            {
+              "issueKey": "MKT-108",
+              "commentId": "c-8-3"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
