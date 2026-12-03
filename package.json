@@ -1,0 +1,31 @@
+{
+  "name": "dry-run",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dry Run — Rehearse any review before you submit it. An Atlassian Forge app for Codegeist 2026.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "validate:manifest": "node scripts/validate-manifest.mjs",
+    "lint:forge": "forge lint",
+    "check": "pnpm run validate:manifest && pnpm run typecheck && pnpm test"
+  },
+  "dependencies": {
+    "@forge/api": "^8.5.1",
+    "@forge/bridge": "^7.4.0",
+    "@forge/events": "^3.0.11",
+    "@forge/llm": "^1.1.0",
+    "@forge/react": "^12.6.0",
+    "@forge/resolver": "^2.0.2",
+    "@forge/sql": "^4.0.11",
+    "react": "^18.3.1"
+  },
+  "devDependencies": {
+    "@forge/cli": "^16.0.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.12",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

@@ -36,3 +36,9 @@ Decisions are recorded chronologically with context, evidence, and trade-offs.
 - **Date**: 2026-12-01 (Spike S1)
 - **Decision**: Default candidate model is `claude-haiku-5-5` (5 input / 5 output credits per 1M tokens → $0.50/1M input, $2.50/1M output — half the cost of `claude-haiku-4-5-20251001` at $1/$5). Query `@forge/llm`'s `list()` dynamically at runtime to confirm active model IDs and credit rates; escalate to Sonnet (`claude-sonnet-4-6` / `claude-sonnet-5-5`) only if extraction evaluation shows clustering needs it.
 - **Pending**: Live Haiku vs Sonnet JSON validity & citation accuracy benchmark once Forge CLI is logged into the dev site.
+
+## DEC-007: Forge SQL Engine, Idempotent Migrations & Repository Boundary
+- **Date**: 2026-12-03 (Foundation)
+- **Decision**: Use Forge SQL (`modules.sql` with `engine: mysql` and `storage:app` scope) with 8 idempotent `CREATE TABLE IF NOT EXISTS` migrations executed via `@forge/sql` `migrationRunner` on `avi:forge:installed:app` / `avi:forge:upgraded:app` and lazily via `ensureMigrationsRun()`. Inject a thin `SqlExecutor` interface into all typed repositories (`src/db/repositories.ts`).
+- **Rationale**: Keeps handlers thin, enforces parameterized queries (`?` bindings), prevents missing-table errors on clean judge installs, and allows deterministic Vitest testing of repository and gateway logic without live cloud dependencies.
+

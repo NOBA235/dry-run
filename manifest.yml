@@ -1,0 +1,45 @@
+modules:
+  sql:
+    - key: main
+      engine: mysql
+
+  llm:
+    - key: dry-run-llm
+      model:
+        - claude
+
+  jira:adminPage:
+    - key: dry-run-admin
+      resource: admin-ui
+      resolver:
+        function: admin-resolver
+      render: native
+      title: "Dry Run"
+
+  trigger:
+    - key: dry-run-lifecycle
+      function: lifecycle-fn
+      events:
+        - avi:forge:installed:app
+        - avi:forge:upgraded:app
+
+  function:
+    - key: admin-resolver
+      handler: index.adminHandler
+    - key: lifecycle-fn
+      handler: index.lifecycleHandler
+      timeoutSeconds: 120
+
+resources:
+  - key: admin-ui
+    path: src/frontend/admin.tsx
+
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs24.x

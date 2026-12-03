@@ -6,8 +6,15 @@ An Atlassian Forge app for **Codegeist 2026** (*Apps for Business Teams*). Dry R
 
 ## Status
 
-- **Current Milestone**: Architecture & Forge Platform Feasibility Validation ([spikes/](./spikes/))
-- **Next Milestone**: Core Foundation (Forge SQL schema & migrations, LLM cost gateway, Admin console)
+- **Completed**: Platform Feasibility Spikes ([spikes/](./spikes/)), Core Foundation (`manifest.yml`, Forge SQL migrations & typed repositories, single cost-guarded Forge LLM gateway, safe structured logger, Jira Admin UI Kit page)
+- **Next**: Historical Review Ingestion & Queue Backfill
+
+## Architecture Overview
+
+- **Runtime**: Forge native Node.js 24 (`nodejs24.x`), TypeScript, UI Kit (`@forge/react`), Forge SQL (`@forge/sql`, MySQL engine), Forge LLMs (`@forge/llm`)
+- **Single LLM Gateway**: All Forge LLM calls route exclusively through [`src/lib/llm-gateway.ts`](./src/lib/llm-gateway.ts), enforcing the admin kill switch, hard USD budget cap (default `$15.00` through `2027-02-03`), dynamic credit-to-USD pricing, token/cost logging in `spend_ledger`, timeouts, and deterministic fallback hooks.
+- **Database Schema**: 8 idempotent migrations in [`src/db/migrations.ts`](./src/db/migrations.ts) (`settings`, `scopes`, `cycles`, `categories`, `objections`, `checks`, `backtests`, `spend_ledger`) — stores Jira IDs and short paraphrases only, never raw comment text or PII.
+- **Safe Logging**: [`src/lib/logger.ts`](./src/lib/logger.ts) automatically redacts comment text, emails, author identifiers, prompts, and credentials before emission.
 
 ## Documentation
 
@@ -15,20 +22,13 @@ An Atlassian Forge app for **Codegeist 2026** (*Apps for Business Teams*). Dry R
 - [DECISIONS.md](./DECISIONS.md) — Architecture & engineering decision records (ADRs)
 - [BACKLOG.md](./BACKLOG.md) — Deferred enhancements and roadmap items
 
-## Core Principles
+## Local Development & Checks
 
-1. **No citation, no warning** — every objection cites a verified Jira issue key and comment ID.
-2. **Permission-aware** — display-time reads use `asUser()`; restricted citations show `"restricted source"` + count only.
-3. **Honest numbers** — real backtest results; sample data clearly labelled `"Sample data"`.
-4. **Aggregate only** — analysis by review scope/queue, never per individual person.
-5. **Cost-guarded** — single Forge LLM gateway with token/cost tracking, hard cap (default $15 through Feb 3, 2027), kill switch, and deterministic BM25/keyword fallback.
-6. **Graceful degradation** — preview modules (`rovo:mcp`, Teamwork Graph) never break the core workflow.
-7. **Runs on Atlassian** — 100% Forge (Forge SQL, Forge Queues, Forge LLMs); zero external backends, secrets, or third-party model APIs.
-8. **Helps submitters, never replaces reviewers** — calm `"likely objections"` copy.
-9. **Empty-site ready** — first run reaches a populated playbook and working rehearsal in under 2 minutes with zero LLM calls via precomputed sample fixtures.
+```bash
+pnpm install
+pnpm run validate:manifest
+pnpm run typecheck
+pnpm test
+```
 
-## Local Toolchain
-
-- Node.js 24 (`nodejs24.x` Forge runtime)
-- TypeScript + Vitest
-- Atlassian Forge CLI (`@forge/cli` v16)
+For live Forge CLI deployment (`forge lint`, `forge register`, `forge deploy`, `forge install`), use Node.js `>=24.22.1` and authenticate via `npx forge login`.
