@@ -8,13 +8,24 @@ import { randomUUID } from 'node:crypto';
 import type { SqlExecutor } from './sql-client';
 import type {
   AppSettings,
+  BackfillJob,
+  BackfillStatus,
+  BacktestRun,
+  CachedCheck,
+  CitationRef,
   CreateScopeInput,
+  CycleOutcome,
+  PlaybookCategory,
+  RehearsalMode,
+  ReviewCycle,
   ReviewScope,
+  Severity,
   SpendLedgerEntry,
   SpendPurpose,
   SpendStatus,
   SpendSummary,
   UpdateSettingsInput,
+  UpsertCycleInput,
 } from '../lib/types';
 import {
   DEFAULT_BUDGET_CAP_USD,
@@ -73,6 +84,78 @@ interface SpendAggregateRow {
   total_output_tokens: number | null;
 }
 
+interface CycleRow {
+  id: string;
+  scope_id: string;
+  issue_key: string;
+  cycle_number: number;
+  submitted_at: string;
+  resolved_at: string | null;
+  outcome: CycleOutcome;
+  is_sample: number;
+  created_at: string;
+}
+
+interface BackfillJobRow {
+  id: string;
+  scope_id: string;
+  status: BackfillStatus;
+  next_page_token: string | null;
+  processed_issues: number;
+  cycles_upserted: number;
+  eligible_comments_found: number;
+  restricted_comments_skipped: number;
+  attempt_count: number;
+  last_error: string | null;
+  started_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+
+interface CategoryRow {
+  id: string;
+  scope_id: string;
+  slug: string;
+  label: string;
+  severity: Severity;
+  fix_hint: string;
+  returned_cycle_count: number;
+  total_returned_cycles: number;
+  example_citations_json: string;
+  is_sample: number;
+  updated_at: string;
+}
+
+interface CheckRow {
+  id: string;
+  scope_id: string;
+  issue_key: string;
+  issue_version_hash: string;
+  mode: RehearsalMode;
+  result_json: string;
+  llm_cost_usd: number;
+  created_at: string;
+}
+
+interface BacktestRow {
+  id: string;
+  scope_id: string;
+  split_method: string;
+  is_approximate: number;
+  approximate_reason: string | null;
+  learn_cycles: number;
+  test_cycles: number;
+  support_threshold: number;
+  top_k: number;
+  true_positives: number;
+  false_positives: number;
+  false_negatives: number;
+  recall: number;
+  precision_score: number;
+  is_sample: number;
+  created_at: string;
+}
+
 function mapSettings(row: SettingsRow): AppSettings {
   return {
     id: 'default',
@@ -123,6 +206,95 @@ function mapSpend(row: SpendRow): SpendLedgerEntry {
     outputCreditsPer1M: Number(row.output_credits_per_1m),
     estimatedUsd: Number(row.estimated_usd),
     status: row.status,
+    createdAt: row.created_at,
+  };
+}
+
+function mapCycle(row: CycleRow): ReviewCycle {
+  return {
+    id: row.id,
+    scopeId: row.scope_id,
+    issueKey: row.issue_key,
+    cycleNumber: Number(row.cycle_number),
+    submittedAt: row.submitted_at,
+    resolvedAt: row.resolved_at,
+    outcome: row.outcome,
+    isSample: Boolean(row.is_sample),
+    createdAt: row.created_at,
+  };
+}
+
+function mapBackfillJob(row: BackfillJobRow): BackfillJob {
+  return {
+    id: row.id,
+    scopeId: row.scope_id,
+    status: row.status,
+    nextPageToken: row.next_page_token,
+    processedIssues: Number(row.processed_issues),
+    cyclesUpserted: Number(row.cycles_upserted),
+    eligibleCommentsFound: Number(row.eligible_comments_found),
+    restrictedCommentsSkipped: Number(row.restricted_comments_skipped),
+    attemptCount: Number(row.attempt_count),
+    lastError: row.last_error,
+    startedAt: row.started_at,
+    updatedAt: row.updated_at,
+    completedAt: row.completed_at,
+  };
+}
+
+function mapCategory(row: CategoryRow): PlaybookCategory {
+  let citations: CitationRef[] = [];
+  try {
+    const parsed = JSON.parse(row.example_citations_json);
+    if (Array.isArray(parsed)) citations = parsed as CitationRef[];
+  } catch {
+    citations = [];
+  }
+  return {
+    id: row.id,
+    scopeId: row.scope_id,
+    slug: row.slug,
+    label: row.label,
+    severity: row.severity,
+    fixHint: row.fix_hint,
+    returnedCycleCount: Number(row.returned_cycle_count),
+    totalReturnedCycles: Number(row.total_returned_cycles),
+    exampleCitations: citations,
+    isSample: Boolean(row.is_sample),
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapCheck(row: CheckRow): CachedCheck {
+  return {
+    id: row.id,
+    scopeId: row.scope_id,
+    issueKey: row.issue_key,
+    issueVersionHash: row.issue_version_hash,
+    mode: row.mode,
+    resultJson: row.result_json,
+    llmCostUsd: Number(row.llm_cost_usd),
+    createdAt: row.created_at,
+  };
+}
+
+function mapBacktest(row: BacktestRow): BacktestRun {
+  return {
+    id: row.id,
+    scopeId: row.scope_id,
+    splitMethod: row.split_method,
+    isApproximate: Boolean(row.is_approximate),
+    approximateReason: row.approximate_reason,
+    learnCycles: Number(row.learn_cycles),
+    testCycles: Number(row.test_cycles),
+    supportThreshold: Number(row.support_threshold),
+    topK: Number(row.top_k),
+    truePositives: Number(row.true_positives),
+    falsePositives: Number(row.false_positives),
+    falseNegatives: Number(row.false_negatives),
+    recall: Number(row.recall),
+    precisionScore: Number(row.precision_score),
+    isSample: Boolean(row.is_sample),
     createdAt: row.created_at,
   };
 }
@@ -230,8 +402,18 @@ export class ScopesRepository {
     return rows.length > 0 ? mapScope(rows[0]) : null;
   }
 
-  async create(input: CreateScopeInput): Promise<ReviewScope> {
-    const id = `scope_${randomUUID()}`;
+  async findByProjectKey(projectKey: string): Promise<ReviewScope[]> {
+    const rows = await this.db.query<ScopeRow>(
+      `SELECT id, name, project_key, issue_types_json, review_queue_name,
+              submitted_status, returned_status, approved_status, is_sample, created_at, updated_at
+       FROM scopes WHERE project_key = ?`,
+      [projectKey.toUpperCase()]
+    );
+    return rows.map(mapScope);
+  }
+
+  async create(input: CreateScopeInput, explicitId?: string): Promise<ReviewScope> {
+    const id = explicitId ?? `scope_${randomUUID()}`;
     const now = new Date().toISOString();
     await this.db.execute(
       `INSERT INTO scopes (
@@ -266,6 +448,15 @@ export class ScopesRepository {
       createdAt: now,
       updatedAt: now,
     };
+  }
+
+  async upsertWithId(id: string, input: CreateScopeInput): Promise<ReviewScope> {
+    const existing = await this.getById(id);
+    if (existing) {
+      const updated = await this.update(id, input);
+      return updated ?? existing;
+    }
+    return this.create(input, id);
   }
 
   async update(id: string, input: CreateScopeInput): Promise<ReviewScope | null> {
@@ -303,6 +494,379 @@ export class ScopesRepository {
   async delete(id: string): Promise<boolean> {
     const res = await this.db.execute(`DELETE FROM scopes WHERE id = ?`, [id]);
     return res.affectedRows > 0;
+  }
+}
+
+export class CyclesRepository {
+  constructor(private readonly db: SqlExecutor) {}
+
+  async upsert(input: UpsertCycleInput): Promise<ReviewCycle> {
+    const id = `cyc_${input.scopeId}_${input.issueKey}_${input.cycleNumber}`;
+    const now = new Date().toISOString();
+
+    await this.db.execute(
+      `INSERT INTO cycles (
+        id, scope_id, issue_key, cycle_number, submitted_at, resolved_at, outcome, is_sample, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        submitted_at = VALUES(submitted_at),
+        resolved_at = VALUES(resolved_at),
+        outcome = VALUES(outcome),
+        is_sample = VALUES(is_sample)`,
+      [
+        id,
+        input.scopeId,
+        input.issueKey,
+        input.cycleNumber,
+        input.submittedAt,
+        input.resolvedAt,
+        input.outcome,
+        input.isSample ? 1 : 0,
+        now,
+      ]
+    );
+
+    return {
+      id,
+      scopeId: input.scopeId,
+      issueKey: input.issueKey,
+      cycleNumber: input.cycleNumber,
+      submittedAt: input.submittedAt,
+      resolvedAt: input.resolvedAt,
+      outcome: input.outcome,
+      isSample: Boolean(input.isSample),
+      createdAt: now,
+    };
+  }
+
+  async listByScope(scopeId: string): Promise<ReviewCycle[]> {
+    const rows = await this.db.query<CycleRow>(
+      `SELECT id, scope_id, issue_key, cycle_number, submitted_at, resolved_at, outcome, is_sample, created_at
+       FROM cycles
+       WHERE scope_id = ?
+       ORDER BY submitted_at ASC`,
+      [scopeId]
+    );
+    return rows.map(mapCycle);
+  }
+}
+
+export class BackfillJobsRepository {
+  constructor(private readonly db: SqlExecutor) {}
+
+  async create(scopeId: string): Promise<BackfillJob> {
+    const id = `bf_${randomUUID()}`;
+    const now = new Date().toISOString();
+
+    await this.db.execute(
+      `INSERT INTO backfill_jobs (
+        id, scope_id, status, next_page_token, processed_issues, cycles_upserted,
+        eligible_comments_found, restricted_comments_skipped, attempt_count,
+        last_error, started_at, updated_at, completed_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, scopeId, 'queued', null, 0, 0, 0, 0, 0, null, now, now, null]
+    );
+
+    return {
+      id,
+      scopeId,
+      status: 'queued',
+      nextPageToken: null,
+      processedIssues: 0,
+      cyclesUpserted: 0,
+      eligibleCommentsFound: 0,
+      restrictedCommentsSkipped: 0,
+      attemptCount: 0,
+      lastError: null,
+      startedAt: now,
+      updatedAt: now,
+      completedAt: null,
+    };
+  }
+
+  async getById(id: string): Promise<BackfillJob | null> {
+    const rows = await this.db.query<BackfillJobRow>(
+      `SELECT id, scope_id, status, next_page_token, processed_issues, cycles_upserted,
+              eligible_comments_found, restricted_comments_skipped, attempt_count,
+              last_error, started_at, updated_at, completed_at
+       FROM backfill_jobs WHERE id = ?`,
+      [id]
+    );
+    return rows.length > 0 ? mapBackfillJob(rows[0]) : null;
+  }
+
+  async getLatestByScope(scopeId: string): Promise<BackfillJob | null> {
+    const rows = await this.db.query<BackfillJobRow>(
+      `SELECT id, scope_id, status, next_page_token, processed_issues, cycles_upserted,
+              eligible_comments_found, restricted_comments_skipped, attempt_count,
+              last_error, started_at, updated_at, completed_at
+       FROM backfill_jobs WHERE scope_id = ? ORDER BY updated_at DESC LIMIT ?`,
+      [scopeId, 1]
+    );
+    return rows.length > 0 ? mapBackfillJob(rows[0]) : null;
+  }
+
+  async updateProgress(
+    id: string,
+    patch: {
+      status: BackfillStatus;
+      nextPageToken: string | null;
+      processedIssues: number;
+      cyclesUpserted: number;
+      eligibleCommentsFound: number;
+      restrictedCommentsSkipped: number;
+      attemptCount: number;
+      lastError: string | null;
+      completedAt?: string | null;
+    }
+  ): Promise<BackfillJob | null> {
+    const existing = await this.getById(id);
+    if (!existing) return null;
+
+    const now = new Date().toISOString();
+    const completedAt = patch.completedAt !== undefined ? patch.completedAt : existing.completedAt;
+
+    await this.db.execute(
+      `UPDATE backfill_jobs
+       SET status = ?, next_page_token = ?, processed_issues = ?, cycles_upserted = ?,
+           eligible_comments_found = ?, restricted_comments_skipped = ?, attempt_count = ?,
+           last_error = ?, updated_at = ?, completed_at = ?
+       WHERE id = ?`,
+      [
+        patch.status,
+        patch.nextPageToken,
+        patch.processedIssues,
+        patch.cyclesUpserted,
+        patch.eligibleCommentsFound,
+        patch.restrictedCommentsSkipped,
+        patch.attemptCount,
+        patch.lastError,
+        now,
+        completedAt,
+        id,
+      ]
+    );
+
+    return {
+      ...existing,
+      ...patch,
+      updatedAt: now,
+      completedAt,
+    };
+  }
+}
+
+export interface UpsertCategoryInput {
+  scopeId: string;
+  slug: string;
+  label: string;
+  severity: Severity;
+  fixHint: string;
+  returnedCycleCount: number;
+  totalReturnedCycles: number;
+  exampleCitations: CitationRef[];
+  isSample?: boolean;
+}
+
+export class CategoriesRepository {
+  constructor(private readonly db: SqlExecutor) {}
+
+  async upsert(input: UpsertCategoryInput): Promise<PlaybookCategory> {
+    const id = `cat_${input.scopeId}_${input.slug}`;
+    const now = new Date().toISOString();
+
+    await this.db.execute(
+      `INSERT INTO categories (
+        id, scope_id, slug, label, severity, fix_hint,
+        returned_cycle_count, total_returned_cycles, example_citations_json, is_sample, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        label = VALUES(label),
+        severity = VALUES(severity),
+        fix_hint = VALUES(fix_hint),
+        returned_cycle_count = VALUES(returned_cycle_count),
+        total_returned_cycles = VALUES(total_returned_cycles),
+        example_citations_json = VALUES(example_citations_json),
+        is_sample = VALUES(is_sample),
+        updated_at = VALUES(updated_at)`,
+      [
+        id,
+        input.scopeId,
+        input.slug,
+        input.label,
+        input.severity,
+        input.fixHint,
+        input.returnedCycleCount,
+        input.totalReturnedCycles,
+        JSON.stringify(input.exampleCitations),
+        input.isSample ? 1 : 0,
+        now,
+      ]
+    );
+
+    return {
+      id,
+      scopeId: input.scopeId,
+      slug: input.slug,
+      label: input.label,
+      severity: input.severity,
+      fixHint: input.fixHint,
+      returnedCycleCount: input.returnedCycleCount,
+      totalReturnedCycles: input.totalReturnedCycles,
+      exampleCitations: input.exampleCitations,
+      isSample: Boolean(input.isSample),
+      updatedAt: now,
+    };
+  }
+
+  async listByScope(scopeId: string): Promise<PlaybookCategory[]> {
+    const rows = await this.db.query<CategoryRow>(
+      `SELECT id, scope_id, slug, label, severity, fix_hint,
+              returned_cycle_count, total_returned_cycles, example_citations_json, is_sample, updated_at
+       FROM categories
+       WHERE scope_id = ?
+       ORDER BY returned_cycle_count DESC`,
+      [scopeId]
+    );
+    return rows.map(mapCategory);
+  }
+}
+
+export interface UpsertCheckInput {
+  scopeId: string;
+  issueKey: string;
+  issueVersionHash: string;
+  mode: RehearsalMode;
+  resultJson: string;
+  llmCostUsd: number;
+}
+
+export class ChecksRepository {
+  constructor(private readonly db: SqlExecutor) {}
+
+  async upsert(input: UpsertCheckInput): Promise<CachedCheck> {
+    const id = `chk_${input.scopeId}_${input.issueKey}_${input.issueVersionHash.slice(0, 12)}`;
+    const now = new Date().toISOString();
+
+    await this.db.execute(
+      `INSERT INTO checks (
+        id, scope_id, issue_key, issue_version_hash, mode, result_json, llm_cost_usd, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        mode = VALUES(mode),
+        result_json = VALUES(result_json),
+        llm_cost_usd = VALUES(llm_cost_usd),
+        created_at = VALUES(created_at)`,
+      [
+        id,
+        input.scopeId,
+        input.issueKey,
+        input.issueVersionHash,
+        input.mode,
+        input.resultJson,
+        input.llmCostUsd,
+        now,
+      ]
+    );
+
+    return {
+      id,
+      scopeId: input.scopeId,
+      issueKey: input.issueKey,
+      issueVersionHash: input.issueVersionHash,
+      mode: input.mode,
+      resultJson: input.resultJson,
+      llmCostUsd: input.llmCostUsd,
+      createdAt: now,
+    };
+  }
+
+  async listByScope(scopeId: string): Promise<CachedCheck[]> {
+    const rows = await this.db.query<CheckRow>(
+      `SELECT id, scope_id, issue_key, issue_version_hash, mode, result_json, llm_cost_usd, created_at
+       FROM checks WHERE scope_id = ? ORDER BY created_at DESC`,
+      [scopeId]
+    );
+    return rows.map(mapCheck);
+  }
+}
+
+export interface UpsertBacktestInput {
+  id: string;
+  scopeId: string;
+  splitMethod: string;
+  isApproximate: boolean;
+  approximateReason: string | null;
+  learnCycles: number;
+  testCycles: number;
+  supportThreshold: number;
+  topK: number;
+  truePositives: number;
+  falsePositives: number;
+  falseNegatives: number;
+  recall: number;
+  precisionScore: number;
+  isSample?: boolean;
+}
+
+export class BacktestsRepository {
+  constructor(private readonly db: SqlExecutor) {}
+
+  async upsert(input: UpsertBacktestInput): Promise<BacktestRun> {
+    const now = new Date().toISOString();
+    await this.db.execute(
+      `INSERT INTO backtests (
+        id, scope_id, split_method, is_approximate, approximate_reason,
+        learn_cycles, test_cycles, support_threshold, top_k,
+        true_positives, false_positives, false_negatives,
+        recall, precision_score, is_sample, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        learn_cycles = VALUES(learn_cycles),
+        test_cycles = VALUES(test_cycles),
+        true_positives = VALUES(true_positives),
+        false_positives = VALUES(false_positives),
+        false_negatives = VALUES(false_negatives),
+        recall = VALUES(recall),
+        precision_score = VALUES(precision_score),
+        created_at = VALUES(created_at)`,
+      [
+        input.id,
+        input.scopeId,
+        input.splitMethod,
+        input.isApproximate ? 1 : 0,
+        input.approximateReason,
+        input.learnCycles,
+        input.testCycles,
+        input.supportThreshold,
+        input.topK,
+        input.truePositives,
+        input.falsePositives,
+        input.falseNegatives,
+        input.recall,
+        input.precisionScore,
+        input.isSample ? 1 : 0,
+        now,
+      ]
+    );
+
+    return {
+      ...input,
+      isSample: Boolean(input.isSample),
+      createdAt: now,
+    };
+  }
+
+  async getLatestByScope(scopeId: string): Promise<BacktestRun | null> {
+    const rows = await this.db.query<BacktestRow>(
+      `SELECT id, scope_id, split_method, is_approximate, approximate_reason,
+              learn_cycles, test_cycles, support_threshold, top_k,
+              true_positives, false_positives, false_negatives,
+              recall, precision_score, is_sample, created_at
+       FROM backtests WHERE scope_id = ? ORDER BY created_at DESC LIMIT ?`,
+      [scopeId, 1]
+    );
+    return rows.length > 0 ? mapBacktest(rows[0]) : null;
   }
 }
 
@@ -369,7 +933,7 @@ export class SpendLedgerRepository {
        WHERE status = ?`,
       ['completed']
     );
-    return Number((Number(rows[0]?.total_usd ?? 0)).toFixed(6));
+    return Number(Number(rows[0]?.total_usd ?? 0).toFixed(6));
   }
 
   async getSummary(settings: AppSettings, recentLimit = 10): Promise<SpendSummary> {
@@ -411,6 +975,11 @@ export class SpendLedgerRepository {
 export interface Repositories {
   settings: SettingsRepository;
   scopes: ScopesRepository;
+  cycles: CyclesRepository;
+  backfillJobs: BackfillJobsRepository;
+  categories: CategoriesRepository;
+  checks: ChecksRepository;
+  backtests: BacktestsRepository;
   spendLedger: SpendLedgerRepository;
 }
 
@@ -418,6 +987,11 @@ export function createRepositories(db: SqlExecutor): Repositories {
   return {
     settings: new SettingsRepository(db),
     scopes: new ScopesRepository(db),
+    cycles: new CyclesRepository(db),
+    backfillJobs: new BackfillJobsRepository(db),
+    categories: new CategoriesRepository(db),
+    checks: new ChecksRepository(db),
+    backtests: new BacktestsRepository(db),
     spendLedger: new SpendLedgerRepository(db),
   };
 }

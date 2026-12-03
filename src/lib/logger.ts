@@ -7,7 +7,13 @@
 
 export type LogLevel = 'info' | 'warn' | 'error';
 
-const SAFE_TELEMETRY_KEYS = new Set(['inputTokens', 'outputTokens', 'totalTokens']);
+const SAFE_TELEMETRY_KEYS = new Set([
+  'inputTokens',
+  'outputTokens',
+  'totalTokens',
+  'restrictedCommentsSkipped',
+  'eligibleCommentsFound',
+]);
 
 const FORBIDDEN_KEY_PATTERN =
   /(comment|body|description|rawtext|content|prompt|messages|email|displayname|author|accountid|assignee|reporter|user|token|secret|password|authorization|cookie)/i;

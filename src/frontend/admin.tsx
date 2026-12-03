@@ -33,7 +33,7 @@ import ForgeReconciler, {
   xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
-import type { AppSettings, ReviewScope, SpendSummary } from '../lib/types';
+import type { AppSettings, BackfillJob, ReviewScope, SpendSummary } from '../lib/types';
 
 interface DashboardResponse {
   ok: boolean;
@@ -41,6 +41,8 @@ interface DashboardResponse {
   settings?: AppSettings;
   scopes?: ReviewScope[];
   spendSummary?: SpendSummary;
+  backfillJobsByScope?: Record<string, BackfillJob | null>;
+  cycleCountsByScope?: Record<string, number>;
   supportedModels?: string[];
 }
 
@@ -48,6 +50,8 @@ interface ScopeMutationResponse {
   ok: boolean;
   errors?: string[];
   scopes?: ReviewScope[];
+  backfillJobsByScope?: Record<string, BackfillJob | null>;
+  cycleCountsByScope?: Record<string, number>;
 }
 
 interface SettingsMutationResponse {
@@ -83,7 +87,11 @@ const AdminApp = () => {
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [scopes, setScopes] = useState<ReviewScope[]>([]);
   const [spendSummary, setSpendSummary] = useState<SpendSummary | null>(null);
+  const [backfillJobsByScope, setBackfillJobsByScope] = useState<Record<string, BackfillJob | null>>({});
+  const [cycleCountsByScope, setCycleCountsByScope] = useState<Record<string, number>>({});
   const [supportedModels, setSupportedModels] = useState<string[]>(['claude-haiku-5-5']);
+  const [backfillBusyScopeId, setBackfillBusyScopeId] = useState<string | null>(null);
+  const [sampleLoading, setSampleLoading] = useState(false);
 
   // Scope form state
   const [scopeForm, setScopeForm] = useState(emptyScopeForm);
@@ -113,6 +121,8 @@ const AdminApp = () => {
       setSettings(res.settings);
       setScopes(res.scopes ?? []);
       setSpendSummary(res.spendSummary);
+      setBackfillJobsByScope(res.backfillJobsByScope ?? {});
+      setCycleCountsByScope(res.cycleCountsByScope ?? {});
       setSupportedModels(res.supportedModels ?? ['claude-haiku-5-5']);
 
       setBudgetCapStr(res.settings.budgetCapUsd.toFixed(2));
@@ -129,6 +139,90 @@ const AdminApp = () => {
   useEffect(() => {
     void loadDashboard();
   }, [loadDashboard]);
+
+  // Poll live backfill progress while any job is queued or running
+  useEffect(() => {
+    const hasActiveJob = Object.values(backfillJobsByScope).some(
+      (job) => job && (job.status === 'queued' || job.status === 'running')
+    );
+    if (!hasActiveJob) return;
+    const timer = setInterval(() => {
+      void loadDashboard();
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [backfillJobsByScope, loadDashboard]);
+
+  const handleStartBackfill = async (scopeId: string) => {
+    setBackfillBusyScopeId(scopeId);
+    setScopeErrors([]);
+    setScopeNotice(null);
+    try {
+      const res = (await invoke('startScopeBackfill', { scopeId })) as {
+        ok: boolean;
+        job?: BackfillJob;
+        error?: string;
+      };
+      if (!res.ok || !res.job) {
+        setScopeErrors([res.error ?? 'Could not start backfill.']);
+        return;
+      }
+      setBackfillJobsByScope((prev) => ({ ...prev, [scopeId]: res.job! }));
+      setScopeNotice('History backfill queued. Progress updates automatically below.');
+    } finally {
+      setBackfillBusyScopeId(null);
+    }
+  };
+
+  const handleResumeBackfill = async (scopeId: string, jobId: string) => {
+    setBackfillBusyScopeId(scopeId);
+    setScopeErrors([]);
+    setScopeNotice(null);
+    try {
+      const res = (await invoke('resumeScopeBackfill', { jobId })) as {
+        ok: boolean;
+        job?: BackfillJob;
+        error?: string;
+      };
+      if (!res.ok || !res.job) {
+        setScopeErrors([res.error ?? 'Could not resume backfill.']);
+        return;
+      }
+      setBackfillJobsByScope((prev) => ({ ...prev, [scopeId]: res.job! }));
+      setScopeNotice('Backfill resumed from last saved checkpoint.');
+    } finally {
+      setBackfillBusyScopeId(null);
+    }
+  };
+
+  const handleLoadSampleData = async () => {
+    setSampleLoading(true);
+    setScopeErrors([]);
+    setScopeNotice(null);
+    try {
+      const res = (await invoke('loadSampleData')) as {
+        ok: boolean;
+        error?: string;
+        summary?: { cyclesUpserted: number; categoriesUpserted: number; checksUpserted: number };
+        settings?: AppSettings;
+        scopes?: ReviewScope[];
+        backfillJobsByScope?: Record<string, BackfillJob | null>;
+        cycleCountsByScope?: Record<string, number>;
+      };
+      if (!res.ok) {
+        setScopeErrors([res.error ?? 'Could not load sample data.']);
+        return;
+      }
+      if (res.settings) setSettings(res.settings);
+      if (res.scopes) setScopes(res.scopes);
+      if (res.backfillJobsByScope) setBackfillJobsByScope(res.backfillJobsByScope);
+      if (res.cycleCountsByScope) setCycleCountsByScope(res.cycleCountsByScope);
+      setScopeNotice(
+        `Sample data loaded with 0 LLM calls (${res.summary?.cyclesUpserted ?? 30} cycles, ${res.summary?.categoriesUpserted ?? 5} playbook categories, ${res.summary?.checksUpserted ?? 3} precomputed rehearsals).`
+      );
+    } finally {
+      setSampleLoading(false);
+    }
+  };
 
   const handleSaveScope = async () => {
     setScopeSaving(true);
@@ -157,6 +251,8 @@ const AdminApp = () => {
         return;
       }
       setScopes(res.scopes ?? []);
+      if (res.backfillJobsByScope) setBackfillJobsByScope(res.backfillJobsByScope);
+      if (res.cycleCountsByScope) setCycleCountsByScope(res.cycleCountsByScope);
       setScopeForm(emptyScopeForm);
       setScopeNotice(isEdit ? 'Review scope updated.' : 'Review scope saved.');
     } catch (err) {
@@ -260,45 +356,103 @@ const AdminApp = () => {
     cells: [
       { key: 'name', content: 'Review Scope' },
       { key: 'project', content: 'Project' },
-      { key: 'queue', content: 'Review Queue' },
       { key: 'statuses', content: 'Workflow Mapping' },
+      { key: 'ingestion', content: 'History & Backfill' },
       { key: 'actions', content: 'Actions' },
     ],
   };
 
-  const scopeRows = scopes.map((sc) => ({
-    key: sc.id,
-    cells: [
-      {
-        key: 'name',
-        content: (
-          <Inline space="space.100" alignBlock="center">
-            <Text>{sc.name}</Text>
-            {sc.isSample && <Lozenge appearance="new">Sample data</Lozenge>}
-          </Inline>
-        ),
-      },
-      { key: 'project', content: <Lozenge>{sc.projectKey}</Lozenge> },
-      { key: 'queue', content: sc.reviewQueueName },
-      {
-        key: 'statuses',
-        content: `${sc.submittedStatus} → ${sc.returnedStatus} / ${sc.approvedStatus}`,
-      },
-      {
-        key: 'actions',
-        content: (
-          <ButtonGroup label={`Actions for ${sc.name}`}>
-            <Button appearance="subtle" onClick={() => handleEditScope(sc)}>
-              Edit
-            </Button>
-            <Button appearance="subtle" onClick={() => setDeleteTarget(sc)}>
-              Delete
-            </Button>
-          </ButtonGroup>
-        ),
-      },
-    ],
-  }));
+  const scopeRows = scopes.map((sc) => {
+    const job = backfillJobsByScope[sc.id] ?? null;
+    const cycleCount = cycleCountsByScope[sc.id] ?? 0;
+    const busy = backfillBusyScopeId === sc.id;
+    const jobActive = job?.status === 'queued' || job?.status === 'running';
+
+    return {
+      key: sc.id,
+      cells: [
+        {
+          key: 'name',
+          content: (
+            <Stack space="space.050">
+              <Inline space="space.100" alignBlock="center">
+                <Text>{sc.name}</Text>
+                {sc.isSample && <Lozenge appearance="new">Sample data</Lozenge>}
+              </Inline>
+              <Text>{sc.reviewQueueName}</Text>
+            </Stack>
+          ),
+        },
+        { key: 'project', content: <Lozenge>{sc.projectKey}</Lozenge> },
+        {
+          key: 'statuses',
+          content: `${sc.submittedStatus} → ${sc.returnedStatus} / ${sc.approvedStatus}`,
+        },
+        {
+          key: 'ingestion',
+          content: (
+            <Stack space="space.050">
+              <Inline space="space.100" alignBlock="center">
+                <Text>{cycleCount} cycles</Text>
+                {job && (
+                  <Lozenge
+                    appearance={
+                      job.status === 'completed'
+                        ? 'success'
+                        : job.status === 'failed'
+                          ? 'removed'
+                          : 'inprogress'
+                    }
+                  >
+                    {job.status}
+                  </Lozenge>
+                )}
+              </Inline>
+              {job && (
+                <Text>
+                  {job.processedIssues} issues scanned · {job.restrictedCommentsSkipped} restricted
+                  skipped
+                </Text>
+              )}
+              {jobActive && <ProgressBar isIndeterminate ariaLabel={`Backfilling ${sc.name}`} />}
+              {job?.lastError && <ErrorMessage>{job.lastError}</ErrorMessage>}
+            </Stack>
+          ),
+        },
+        {
+          key: 'actions',
+          content: (
+            <ButtonGroup label={`Actions for ${sc.name}`}>
+              {!sc.isSample && (
+                <Button
+                  appearance="subtle"
+                  isDisabled={busy || jobActive}
+                  onClick={() => void handleStartBackfill(sc.id)}
+                >
+                  {jobActive ? 'Backfilling…' : 'Start Backfill'}
+                </Button>
+              )}
+              {!sc.isSample && job?.status === 'failed' && (
+                <Button
+                  appearance="subtle"
+                  isDisabled={busy}
+                  onClick={() => void handleResumeBackfill(sc.id, job.id)}
+                >
+                  Resume
+                </Button>
+              )}
+              <Button appearance="subtle" onClick={() => handleEditScope(sc)}>
+                Edit
+              </Button>
+              <Button appearance="subtle" onClick={() => setDeleteTarget(sc)}>
+                Delete
+              </Button>
+            </ButtonGroup>
+          ),
+        },
+      ],
+    };
+  });
 
   const spendHead = {
     cells: [
@@ -341,10 +495,25 @@ const AdminApp = () => {
   return (
     <Stack space="space.300">
       <Stack space="space.100">
-        <Heading as="h1">Dry Run Administration</Heading>
+        <Inline spread="space-between" alignBlock="center">
+          <Heading as="h1">Dry Run Administration</Heading>
+          <ButtonGroup label="Quick setup actions">
+            <Button
+              appearance="default"
+              isDisabled={sampleLoading}
+              onClick={() => void handleLoadSampleData()}
+            >
+              {sampleLoading ? 'Loading sample data…' : 'Load Sample Data (0 LLM Calls)'}
+            </Button>
+            <Button appearance="subtle" onClick={() => void loadDashboard()}>
+              Refresh
+            </Button>
+          </ButtonGroup>
+        </Inline>
         <Text>
-          Configure aggregate review scopes and manage the Forge LLM cost guard. Dry Run analyses
-          review queues only — never individual reviewers or submitters.
+          Configure aggregate review scopes, backfill historical Jira review cycles, and manage the
+          Forge LLM cost guard. Dry Run analyses review queues only — never individual reviewers or
+          submitters.
         </Text>
       </Stack>
 

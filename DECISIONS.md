@@ -42,3 +42,11 @@ Decisions are recorded chronologically with context, evidence, and trade-offs.
 - **Decision**: Use Forge SQL (`modules.sql` with `engine: mysql` and `storage:app` scope) with 8 idempotent `CREATE TABLE IF NOT EXISTS` migrations executed via `@forge/sql` `migrationRunner` on `avi:forge:installed:app` / `avi:forge:upgraded:app` and lazily via `ensureMigrationsRun()`. Inject a thin `SqlExecutor` interface into all typed repositories (`src/db/repositories.ts`).
 - **Rationale**: Keeps handlers thin, enforces parameterized queries (`?` bindings), prevents missing-table errors on clean judge installs, and allows deterministic Vitest testing of repository and gateway logic without live cloud dependencies.
 
+## DEC-008: Cycle Attribution Grace Window & Resumable Backfill Checkpoints
+- **Date**: 2026-12-03 (History Ingestion)
+- **Decision**:
+  - Attribute eligible non-restricted, non-requester comments within `[submittedAt, min(resolvedAt + 5m, nextSubmittedAt)]` to at most one returned cycle so reviewer comments posted right after clicking a Return transition are not lost and multi-bounce issues never double-count comments.
+  - Persist backfill progress (`next_page_token`, counters, `attempt_count`, `status`) in `backfill_jobs` (migration `v009`) after each 15-issue batch before enqueueing the next batch, with automatic retry up to 3 attempts and manual Resume in Admin UI.
+- **Rationale**: Guarantees idempotent re-runs (`UNIQUE (scope_id, issue_key, cycle_number)`), clean mid-run failure recovery, and strict exclusion of restricted comments (`visibility` set) before storage or logging.
+
+

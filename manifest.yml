@@ -8,6 +8,11 @@ modules:
       model:
         - claude
 
+  consumer:
+    - key: backfill-consumer
+      queue: backfill-queue
+      function: backfill-consumer-fn
+
   jira:adminPage:
     - key: dry-run-admin
       resource: admin-ui
@@ -22,6 +27,13 @@ modules:
       events:
         - avi:forge:installed:app
         - avi:forge:upgraded:app
+    - key: dry-run-incremental-sync
+      function: incremental-sync-fn
+      events:
+        - avi:jira:updated:issue
+        - avi:jira:commented:issue
+      filter:
+        ignoreSelf: true
 
   function:
     - key: admin-resolver
@@ -29,6 +41,11 @@ modules:
     - key: lifecycle-fn
       handler: index.lifecycleHandler
       timeoutSeconds: 120
+    - key: backfill-consumer-fn
+      handler: index.backfillConsumerHandler
+      timeoutSeconds: 900
+    - key: incremental-sync-fn
+      handler: index.incrementalSyncHandler
 
 resources:
   - key: admin-ui

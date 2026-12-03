@@ -13,6 +13,34 @@ export type SpendPurpose = 'extraction' | 'canonicalization' | 'rehearsal' | 'ba
 
 export type SpendStatus = 'completed' | 'blocked_cap' | 'blocked_kill_switch' | 'error';
 
+export type BackfillStatus = 'queued' | 'running' | 'completed' | 'failed';
+
+export interface BackfillJob {
+  id: string;
+  scopeId: string;
+  status: BackfillStatus;
+  nextPageToken: string | null;
+  processedIssues: number;
+  cyclesUpserted: number;
+  eligibleCommentsFound: number;
+  restrictedCommentsSkipped: number;
+  attemptCount: number;
+  lastError: string | null;
+  startedAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export interface UpsertCycleInput {
+  scopeId: string;
+  issueKey: string;
+  cycleNumber: number;
+  submittedAt: string;
+  resolvedAt: string | null;
+  outcome: CycleOutcome;
+  isSample?: boolean;
+}
+
 export interface AppSettings {
   id: 'default';
   budgetCapUsd: number;

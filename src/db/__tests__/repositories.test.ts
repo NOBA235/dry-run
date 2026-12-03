@@ -4,7 +4,7 @@ import { createRepositories } from '../repositories';
 import { InMemorySqlExecutor } from './in-memory-sql';
 
 describe('SQL migrations', () => {
-  it('defines all 8 required tables with idempotent CREATE TABLE IF NOT EXISTS', async () => {
+  it('defines all 9 required tables with idempotent CREATE TABLE IF NOT EXISTS', async () => {
     expect(MIGRATIONS.map((m) => m.name)).toEqual([
       'v001_create_settings',
       'v002_create_scopes',
@@ -14,6 +14,7 @@ describe('SQL migrations', () => {
       'v006_create_checks',
       'v007_create_backtests',
       'v008_create_spend_ledger',
+      'v009_create_backfill_jobs',
     ]);
 
     for (const m of MIGRATIONS) {
@@ -35,7 +36,7 @@ describe('SQL migrations', () => {
     };
 
     const applied = await runMigrations(fakeRunner as never);
-    expect(applied).toHaveLength(8);
+    expect(applied).toHaveLength(9);
   });
 });
 

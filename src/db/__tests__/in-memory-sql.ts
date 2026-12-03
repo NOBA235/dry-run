@@ -1,6 +1,6 @@
 /**
- * Deterministic in-memory SqlExecutor for testing typed Forge SQL repositories
- * and the LLM gateway without a live Forge SQL database.
+ * Deterministic in-memory SqlExecutor for testing typed Forge SQL repositories,
+ * LLM gateway, backfill, incremental sync, and sample loader without live Forge SQL.
  */
 
 import type { SqlExecutor, SqlParam } from '../sql-client';
@@ -46,9 +46,86 @@ interface StoredSpend {
   created_at: string;
 }
 
+interface StoredCycle {
+  id: string;
+  scope_id: string;
+  issue_key: string;
+  cycle_number: number;
+  submitted_at: string;
+  resolved_at: string | null;
+  outcome: string;
+  is_sample: number;
+  created_at: string;
+}
+
+interface StoredBackfillJob {
+  id: string;
+  scope_id: string;
+  status: string;
+  next_page_token: string | null;
+  processed_issues: number;
+  cycles_upserted: number;
+  eligible_comments_found: number;
+  restricted_comments_skipped: number;
+  attempt_count: number;
+  last_error: string | null;
+  started_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+
+interface StoredCategory {
+  id: string;
+  scope_id: string;
+  slug: string;
+  label: string;
+  severity: string;
+  fix_hint: string;
+  returned_cycle_count: number;
+  total_returned_cycles: number;
+  example_citations_json: string;
+  is_sample: number;
+  updated_at: string;
+}
+
+interface StoredCheck {
+  id: string;
+  scope_id: string;
+  issue_key: string;
+  issue_version_hash: string;
+  mode: string;
+  result_json: string;
+  llm_cost_usd: number;
+  created_at: string;
+}
+
+interface StoredBacktest {
+  id: string;
+  scope_id: string;
+  split_method: string;
+  is_approximate: number;
+  approximate_reason: string | null;
+  learn_cycles: number;
+  test_cycles: number;
+  support_threshold: number;
+  top_k: number;
+  true_positives: number;
+  false_positives: number;
+  false_negatives: number;
+  recall: number;
+  precision_score: number;
+  is_sample: number;
+  created_at: string;
+}
+
 export class InMemorySqlExecutor implements SqlExecutor {
   readonly settings = new Map<string, StoredSettings>();
   readonly scopes = new Map<string, StoredScope>();
+  readonly cycles = new Map<string, StoredCycle>(); // keyed by unique (scope_id, issue_key, cycle_number)
+  readonly backfillJobs = new Map<string, StoredBackfillJob>();
+  readonly categories = new Map<string, StoredCategory>(); // keyed by unique (scope_id, slug)
+  readonly checks = new Map<string, StoredCheck>(); // keyed by unique (scope_id, issue_key, hash)
+  readonly backtests = new Map<string, StoredBacktest>();
   readonly spendLedger: StoredSpend[] = [];
 
   async query<Row>(statement: string, params: SqlParam[] = []): Promise<Row[]> {
@@ -67,6 +144,60 @@ export class InMemorySqlExecutor implements SqlExecutor {
     if (sql.includes('FROM scopes WHERE id = ?')) {
       const row = this.scopes.get(String(params[0]));
       return (row ? [{ ...row }] : []) as Row[];
+    }
+
+    if (sql.includes('FROM scopes WHERE project_key = ?')) {
+      const pk = String(params[0]);
+      return [...this.scopes.values()].filter((s) => s.project_key === pk).map((r) => ({ ...r })) as Row[];
+    }
+
+    if (sql.includes('FROM cycles WHERE scope_id = ?')) {
+      const scopeId = String(params[0]);
+      return [...this.cycles.values()]
+        .filter((c) => c.scope_id === scopeId)
+        .sort((a, b) => a.submitted_at.localeCompare(b.submitted_at))
+        .map((r) => ({ ...r })) as Row[];
+    }
+
+    if (sql.includes('FROM backfill_jobs WHERE id = ?')) {
+      const row = this.backfillJobs.get(String(params[0]));
+      return (row ? [{ ...row }] : []) as Row[];
+    }
+
+    if (sql.includes('FROM backfill_jobs WHERE scope_id = ? ORDER BY updated_at DESC LIMIT ?')) {
+      const scopeId = String(params[0]);
+      const limit = Number(params[1] ?? 1);
+      return [...this.backfillJobs.values()]
+        .filter((j) => j.scope_id === scopeId)
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+        .slice(0, limit)
+        .map((r) => ({ ...r })) as Row[];
+    }
+
+    if (sql.includes('FROM categories WHERE scope_id = ?')) {
+      const scopeId = String(params[0]);
+      return [...this.categories.values()]
+        .filter((c) => c.scope_id === scopeId)
+        .sort((a, b) => b.returned_cycle_count - a.returned_cycle_count)
+        .map((r) => ({ ...r })) as Row[];
+    }
+
+    if (sql.includes('FROM checks WHERE scope_id = ?')) {
+      const scopeId = String(params[0]);
+      return [...this.checks.values()]
+        .filter((c) => c.scope_id === scopeId)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .map((r) => ({ ...r })) as Row[];
+    }
+
+    if (sql.includes('FROM backtests WHERE scope_id = ? ORDER BY created_at DESC LIMIT ?')) {
+      const scopeId = String(params[0]);
+      const limit = Number(params[1] ?? 1);
+      return [...this.backtests.values()]
+        .filter((b) => b.scope_id === scopeId)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .slice(0, limit)
+        .map((r) => ({ ...r })) as Row[];
     }
 
     if (sql.includes('SUM(estimated_usd) AS total_usd') && sql.includes('FROM spend_ledger')) {
@@ -172,6 +303,120 @@ export class InMemorySqlExecutor implements SqlExecutor {
     if (sql.startsWith('DELETE FROM scopes WHERE id = ?')) {
       const deleted = this.scopes.delete(String(params[0]));
       return { affectedRows: deleted ? 1 : 0 };
+    }
+
+    if (sql.startsWith('INSERT INTO cycles')) {
+      // Enforce UNIQUE (scope_id, issue_key, cycle_number)
+      const uniqueKey = `${String(params[1])}|${String(params[2])}|${Number(params[3])}`;
+      const existing = this.cycles.get(uniqueKey);
+      this.cycles.set(uniqueKey, {
+        id: existing?.id ?? String(params[0]),
+        scope_id: String(params[1]),
+        issue_key: String(params[2]),
+        cycle_number: Number(params[3]),
+        submitted_at: String(params[4]),
+        resolved_at: params[5] === null ? null : String(params[5]),
+        outcome: String(params[6]),
+        is_sample: Number(params[7]),
+        created_at: existing?.created_at ?? String(params[8]),
+      });
+      return { affectedRows: 1 };
+    }
+
+    if (sql.startsWith('INSERT INTO backfill_jobs')) {
+      const row: StoredBackfillJob = {
+        id: String(params[0]),
+        scope_id: String(params[1]),
+        status: String(params[2]),
+        next_page_token: params[3] === null ? null : String(params[3]),
+        processed_issues: Number(params[4]),
+        cycles_upserted: Number(params[5]),
+        eligible_comments_found: Number(params[6]),
+        restricted_comments_skipped: Number(params[7]),
+        attempt_count: Number(params[8]),
+        last_error: params[9] === null ? null : String(params[9]),
+        started_at: String(params[10]),
+        updated_at: String(params[11]),
+        completed_at: params[12] === null ? null : String(params[12]),
+      };
+      this.backfillJobs.set(row.id, row);
+      return { affectedRows: 1 };
+    }
+
+    if (sql.startsWith('UPDATE backfill_jobs SET')) {
+      const id = String(params[10]);
+      const existing = this.backfillJobs.get(id);
+      if (!existing) return { affectedRows: 0 };
+      this.backfillJobs.set(id, {
+        ...existing,
+        status: String(params[0]),
+        next_page_token: params[1] === null ? null : String(params[1]),
+        processed_issues: Number(params[2]),
+        cycles_upserted: Number(params[3]),
+        eligible_comments_found: Number(params[4]),
+        restricted_comments_skipped: Number(params[5]),
+        attempt_count: Number(params[6]),
+        last_error: params[7] === null ? null : String(params[7]),
+        updated_at: String(params[8]),
+        completed_at: params[9] === null ? null : String(params[9]),
+      });
+      return { affectedRows: 1 };
+    }
+
+    if (sql.startsWith('INSERT INTO categories')) {
+      const uniqueKey = `${String(params[1])}|${String(params[2])}`;
+      this.categories.set(uniqueKey, {
+        id: String(params[0]),
+        scope_id: String(params[1]),
+        slug: String(params[2]),
+        label: String(params[3]),
+        severity: String(params[4]),
+        fix_hint: String(params[5]),
+        returned_cycle_count: Number(params[6]),
+        total_returned_cycles: Number(params[7]),
+        example_citations_json: String(params[8]),
+        is_sample: Number(params[9]),
+        updated_at: String(params[10]),
+      });
+      return { affectedRows: 1 };
+    }
+
+    if (sql.startsWith('INSERT INTO checks')) {
+      const uniqueKey = `${String(params[1])}|${String(params[2])}|${String(params[3])}`;
+      this.checks.set(uniqueKey, {
+        id: String(params[0]),
+        scope_id: String(params[1]),
+        issue_key: String(params[2]),
+        issue_version_hash: String(params[3]),
+        mode: String(params[4]),
+        result_json: String(params[5]),
+        llm_cost_usd: Number(params[6]),
+        created_at: String(params[7]),
+      });
+      return { affectedRows: 1 };
+    }
+
+    if (sql.startsWith('INSERT INTO backtests')) {
+      const id = String(params[0]);
+      this.backtests.set(id, {
+        id,
+        scope_id: String(params[1]),
+        split_method: String(params[2]),
+        is_approximate: Number(params[3]),
+        approximate_reason: params[4] === null ? null : String(params[4]),
+        learn_cycles: Number(params[5]),
+        test_cycles: Number(params[6]),
+        support_threshold: Number(params[7]),
+        top_k: Number(params[8]),
+        true_positives: Number(params[9]),
+        false_positives: Number(params[10]),
+        false_negatives: Number(params[11]),
+        recall: Number(params[12]),
+        precision_score: Number(params[13]),
+        is_sample: Number(params[14]),
+        created_at: String(params[15]),
+      });
+      return { affectedRows: 1 };
     }
 
     if (sql.startsWith('INSERT INTO spend_ledger')) {

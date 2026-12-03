@@ -7,9 +7,19 @@ import Resolver from '@forge/resolver';
 import { ensureMigrationsRun, runMigrations } from './db/migrations';
 import { createRepositories } from './db/repositories';
 import { forgeSqlExecutor } from './db/sql-client';
+import {
+  forgeBackfillQueue,
+  processBackfillBatch,
+  resumeBackfill,
+  startBackfill,
+  type BackfillQueuePayload,
+} from './lib/backfill';
+import { syncIssueIncrementally, type JiraTriggerEvent } from './lib/incremental-sync';
+import { forgeJiraClient } from './lib/jira-client';
 import { FALLBACK_MODEL_RATES } from './lib/llm-gateway';
 import { createLogger } from './lib/logger';
-import type { CreateScopeInput, UpdateSettingsInput } from './lib/types';
+import { loadSampleData } from './lib/sample-loader';
+import type { BackfillJob, CreateScopeInput, UpdateSettingsInput } from './lib/types';
 import { validateCreateScopeInput, validateUpdateSettingsInput } from './lib/validation';
 
 const logger = createLogger('handlers');
@@ -35,17 +45,58 @@ export async function lifecycleHandler(event: { eventType?: string }) {
   }
 }
 
+/**
+ * Forge Queue consumer (backfill-queue, timeoutSeconds: 900).
+ * Processes one resumable, idempotent batch of Jira issues and re-enqueues next page if needed.
+ */
+export async function backfillConsumerHandler(event: { body: BackfillQueuePayload }) {
+  await ensureMigrationsRun();
+  return processBackfillBatch(repos, forgeJiraClient, forgeBackfillQueue, event.body);
+}
+
+/**
+ * Incremental Jira sync trigger (avi:jira:updated:issue, avi:jira:commented:issue).
+ */
+export async function incrementalSyncHandler(event: JiraTriggerEvent) {
+  try {
+    await ensureMigrationsRun();
+    return await syncIssueIncrementally(repos, forgeJiraClient, event);
+  } catch (err) {
+    logger.error('incremental_sync_failed', { error: err });
+    throw err;
+  }
+}
+
+async function buildScopeTelemetry(scopeIds: string[]) {
+  const backfillJobsByScope: Record<string, BackfillJob | null> = {};
+  const cycleCountsByScope: Record<string, number> = {};
+
+  for (const id of scopeIds) {
+    backfillJobsByScope[id] = await repos.backfillJobs.getLatestByScope(id);
+    const cycles = await repos.cycles.listByScope(id);
+    cycleCountsByScope[id] = cycles.length;
+  }
+
+  return { backfillJobsByScope, cycleCountsByScope };
+}
+
 adminResolver.define('getAdminDashboard', async () => {
   try {
     await ensureMigrationsRun();
     const settings = await repos.settings.getOrCreateDefault();
     const scopes = await repos.scopes.list();
     const spendSummary = await repos.spendLedger.getSummary(settings, 15);
+    const { backfillJobsByScope, cycleCountsByScope } = await buildScopeTelemetry(
+      scopes.map((s) => s.id)
+    );
+
     return {
       ok: true,
       settings,
       scopes,
       spendSummary,
+      backfillJobsByScope,
+      cycleCountsByScope,
       supportedModels: Object.keys(FALLBACK_MODEL_RATES),
     };
   } catch (err) {
@@ -87,8 +138,9 @@ adminResolver.define('createScope', async ({ payload }) => {
     }
     const scope = await repos.scopes.create(validation.value);
     const scopes = await repos.scopes.list();
+    const telemetry = await buildScopeTelemetry(scopes.map((s) => s.id));
     logger.info('admin_scope_created', { scopeId: scope.id, projectKey: scope.projectKey });
-    return { ok: true, scope, scopes };
+    return { ok: true, scope, scopes, ...telemetry };
   } catch (err) {
     logger.error('admin_scope_create_failed', { error: err });
     return { ok: false, errors: ['Failed to create review scope. Please try again.'] };
@@ -111,8 +163,9 @@ adminResolver.define('updateScope', async ({ payload }) => {
       return { ok: false, errors: ['Review scope not found.'] };
     }
     const scopes = await repos.scopes.list();
+    const telemetry = await buildScopeTelemetry(scopes.map((s) => s.id));
     logger.info('admin_scope_updated', { scopeId: id, projectKey: updated.projectKey });
-    return { ok: true, scope: updated, scopes };
+    return { ok: true, scope: updated, scopes, ...telemetry };
   } catch (err) {
     logger.error('admin_scope_update_failed', { error: err });
     return { ok: false, errors: ['Failed to update review scope. Please try again.'] };
@@ -128,11 +181,63 @@ adminResolver.define('deleteScope', async ({ payload }) => {
     }
     const deleted = await repos.scopes.delete(id);
     const scopes = await repos.scopes.list();
+    const telemetry = await buildScopeTelemetry(scopes.map((s) => s.id));
     logger.info('admin_scope_deleted', { scopeId: id, deleted });
-    return { ok: true, deleted, scopes };
+    return { ok: true, deleted, scopes, ...telemetry };
   } catch (err) {
     logger.error('admin_scope_delete_failed', { error: err });
     return { ok: false, error: 'Failed to delete review scope.' };
+  }
+});
+
+adminResolver.define('startScopeBackfill', async ({ payload }) => {
+  try {
+    await ensureMigrationsRun();
+    const scopeId = (payload as { scopeId?: string } | undefined)?.scopeId;
+    if (!scopeId) {
+      return { ok: false, error: 'Scope ID is required.' };
+    }
+    const job = await startBackfill(repos, forgeBackfillQueue, scopeId);
+    logger.info('admin_backfill_started', { jobId: job.id, scopeId });
+    return { ok: true, job };
+  } catch (err) {
+    logger.error('admin_backfill_start_failed', { error: err });
+    return { ok: false, error: 'Could not start backfill job.' };
+  }
+});
+
+adminResolver.define('resumeScopeBackfill', async ({ payload }) => {
+  try {
+    await ensureMigrationsRun();
+    const jobId = (payload as { jobId?: string } | undefined)?.jobId;
+    if (!jobId) {
+      return { ok: false, error: 'Job ID is required.' };
+    }
+    const job = await resumeBackfill(repos, forgeBackfillQueue, jobId);
+    logger.info('admin_backfill_resumed', { jobId: job.id, scopeId: job.scopeId });
+    return { ok: true, job };
+  } catch (err) {
+    logger.error('admin_backfill_resume_failed', { error: err });
+    return { ok: false, error: 'Could not resume backfill job.' };
+  }
+});
+
+adminResolver.define('loadSampleData', async () => {
+  try {
+    await ensureMigrationsRun();
+    const summary = await loadSampleData(repos);
+    const settings = await repos.settings.getOrCreateDefault();
+    const scopes = await repos.scopes.list();
+    const telemetry = await buildScopeTelemetry(scopes.map((s) => s.id));
+    logger.info('admin_sample_data_loaded', {
+      scopeId: summary.scopeId,
+      cyclesUpserted: summary.cyclesUpserted,
+      categoriesUpserted: summary.categoriesUpserted,
+    });
+    return { ok: true, summary, settings, scopes, ...telemetry };
+  } catch (err) {
+    logger.error('admin_sample_data_load_failed', { error: err });
+    return { ok: false, error: 'Could not load sample data.' };
   }
 });
 

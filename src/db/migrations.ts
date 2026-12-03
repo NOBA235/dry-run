@@ -172,6 +172,27 @@ export const MIGRATIONS: readonly MigrationDefinition[] = [
       )
     `,
   },
+  {
+    name: 'v009_create_backfill_jobs',
+    statement: `
+      CREATE TABLE IF NOT EXISTS backfill_jobs (
+        id VARCHAR(64) PRIMARY KEY,
+        scope_id VARCHAR(64) NOT NULL,
+        status VARCHAR(24) NOT NULL,
+        next_page_token TEXT NULL,
+        processed_issues INT NOT NULL DEFAULT 0,
+        cycles_upserted INT NOT NULL DEFAULT 0,
+        eligible_comments_found INT NOT NULL DEFAULT 0,
+        restricted_comments_skipped INT NOT NULL DEFAULT 0,
+        attempt_count INT NOT NULL DEFAULT 0,
+        last_error VARCHAR(320) NULL,
+        started_at VARCHAR(40) NOT NULL,
+        updated_at VARCHAR(40) NOT NULL,
+        completed_at VARCHAR(40) NULL,
+        INDEX idx_backfill_scope_updated (scope_id, updated_at)
+      )
+    `,
+  },
 ];
 
 let migrationsAppliedInContainer = false;
