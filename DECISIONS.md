@@ -49,4 +49,13 @@ Decisions are recorded chronologically with context, evidence, and trade-offs.
   - Persist backfill progress (`next_page_token`, counters, `attempt_count`, `status`) in `backfill_jobs` (migration `v009`) after each 15-issue batch before enqueueing the next batch, with automatic retry up to 3 attempts and manual Resume in Admin UI.
 - **Rationale**: Guarantees idempotent re-runs (`UNIQUE (scope_id, issue_key, cycle_number)`), clean mid-run failure recovery, and strict exclusion of restricted comments (`visibility` set) before storage or logging.
 
+## DEC-009: Two-Pass Extraction & Canonicalization with Anti-Invention Guards
+- **Date**: 2026-12-05 (Extraction & Playbooks)
+- **Decision**:
+  - Version prompts explicitly (`extract-v1`, `canon-v1`) and store `prompt_version` on every persisted objection.
+  - Pass 1 (`src/lib/extraction.ts`): enforce strict JSON schema + P1 `comment_id` membership check, perform at most 1 repair retry on invalid output, then skip and log safely; fall back to deterministic rule extraction (with real `comment_id`s) when `LlmGateway` blocks on budget cap or kill switch.
+  - Pass 2 (`src/lib/playbook.ts`): validate that every LLM canonical category maps to >= 1 real extracted raw category (dropping invented categories), preserve up to 3 distinct verified citations per category, and provide synonym-normalized Jaccard clustering (`canonicalizeDeterministic`) as a zero-LLM fallback.
+- **Rationale**: Prevents hallucinated warnings (P1), prevents runaway LLM spend on malformed model responses (P5), and keeps playbook quality measurable via the synthetic ground-truth harness (`src/lib/eval-harness.ts`).
+
+
 

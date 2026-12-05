@@ -4,7 +4,12 @@
  * into typed domain objects.
  */
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+
+function stableId(prefix: string, parts: Array<string | number>): string {
+  const hash = createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 24);
+  return `${prefix}_${hash}`;
+}
 import type { SqlExecutor } from './sql-client';
 import type {
   AppSettings,
@@ -15,6 +20,7 @@ import type {
   CitationRef,
   CreateScopeInput,
   CycleOutcome,
+  ObjectionRecord,
   PlaybookCategory,
   RehearsalMode,
   ReviewCycle,
@@ -26,6 +32,7 @@ import type {
   SpendSummary,
   UpdateSettingsInput,
   UpsertCycleInput,
+  UpsertObjectionInput,
 } from '../lib/types';
 import {
   DEFAULT_BUDGET_CAP_USD,
@@ -124,6 +131,22 @@ interface CategoryRow {
   example_citations_json: string;
   is_sample: number;
   updated_at: string;
+}
+
+interface ObjectionRow {
+  id: string;
+  scope_id: string;
+  cycle_id: string;
+  issue_key: string;
+  comment_id: string;
+  category_id: string | null;
+  raw_category: string;
+  paraphrase: string;
+  severity: Severity;
+  evidence_needed: string;
+  prompt_version: string;
+  is_sample: number;
+  created_at: string;
 }
 
 interface CheckRow {
@@ -262,6 +285,24 @@ function mapCategory(row: CategoryRow): PlaybookCategory {
     exampleCitations: citations,
     isSample: Boolean(row.is_sample),
     updatedAt: row.updated_at,
+  };
+}
+
+function mapObjection(row: ObjectionRow): ObjectionRecord {
+  return {
+    id: row.id,
+    scopeId: row.scope_id,
+    cycleId: row.cycle_id,
+    issueKey: row.issue_key,
+    commentId: row.comment_id,
+    categoryId: row.category_id,
+    rawCategory: row.raw_category,
+    paraphrase: row.paraphrase,
+    severity: row.severity,
+    evidenceNeeded: row.evidence_needed,
+    promptVersion: row.prompt_version,
+    isSample: Boolean(row.is_sample),
+    createdAt: row.created_at,
   };
 }
 
@@ -501,7 +542,7 @@ export class CyclesRepository {
   constructor(private readonly db: SqlExecutor) {}
 
   async upsert(input: UpsertCycleInput): Promise<ReviewCycle> {
-    const id = `cyc_${input.scopeId}_${input.issueKey}_${input.cycleNumber}`;
+    const id = stableId('cyc', [input.scopeId, input.issueKey, input.cycleNumber]);
     const now = new Date().toISOString();
 
     await this.db.execute(
@@ -672,7 +713,7 @@ export class CategoriesRepository {
   constructor(private readonly db: SqlExecutor) {}
 
   async upsert(input: UpsertCategoryInput): Promise<PlaybookCategory> {
-    const id = `cat_${input.scopeId}_${input.slug}`;
+    const id = stableId('cat', [input.scopeId, input.slug]);
     const now = new Date().toISOString();
 
     await this.db.execute(
@@ -730,6 +771,85 @@ export class CategoriesRepository {
     );
     return rows.map(mapCategory);
   }
+
+  async deleteByScope(scopeId: string): Promise<number> {
+    const res = await this.db.execute(`DELETE FROM categories WHERE scope_id = ?`, [scopeId]);
+    return res.affectedRows;
+  }
+}
+
+export class ObjectionsRepository {
+  constructor(private readonly db: SqlExecutor) {}
+
+  async upsert(input: UpsertObjectionInput): Promise<ObjectionRecord> {
+    const rawCat = input.rawCategory.slice(0, 120);
+    const id = stableId('obj', [input.cycleId, input.commentId, rawCat.toLowerCase()]);
+    const now = new Date().toISOString();
+
+    await this.db.execute(
+      `INSERT INTO objections (
+        id, scope_id, cycle_id, issue_key, comment_id, category_id,
+        raw_category, paraphrase, severity, evidence_needed, prompt_version, is_sample, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        category_id = VALUES(category_id),
+        paraphrase = VALUES(paraphrase),
+        severity = VALUES(severity),
+        evidence_needed = VALUES(evidence_needed),
+        prompt_version = VALUES(prompt_version),
+        is_sample = VALUES(is_sample)`,
+      [
+        id,
+        input.scopeId,
+        input.cycleId,
+        input.issueKey,
+        input.commentId,
+        input.categoryId ?? null,
+        input.rawCategory.slice(0, 120),
+        input.paraphrase.slice(0, 300),
+        input.severity,
+        input.evidenceNeeded.slice(0, 260),
+        input.promptVersion,
+        input.isSample ? 1 : 0,
+        now,
+      ]
+    );
+
+    return {
+      id,
+      scopeId: input.scopeId,
+      cycleId: input.cycleId,
+      issueKey: input.issueKey,
+      commentId: input.commentId,
+      categoryId: input.categoryId ?? null,
+      rawCategory: input.rawCategory.slice(0, 120),
+      paraphrase: input.paraphrase.slice(0, 300),
+      severity: input.severity,
+      evidenceNeeded: input.evidenceNeeded.slice(0, 260),
+      promptVersion: input.promptVersion,
+      isSample: Boolean(input.isSample),
+      createdAt: now,
+    };
+  }
+
+  async listByScope(scopeId: string): Promise<ObjectionRecord[]> {
+    const rows = await this.db.query<ObjectionRow>(
+      `SELECT id, scope_id, cycle_id, issue_key, comment_id, category_id,
+              raw_category, paraphrase, severity, evidence_needed, prompt_version, is_sample, created_at
+       FROM objections
+       WHERE scope_id = ?
+       ORDER BY created_at ASC`,
+      [scopeId]
+    );
+    return rows.map(mapObjection);
+  }
+
+  async updateCategoryId(objectionId: string, categoryId: string): Promise<void> {
+    await this.db.execute(`UPDATE objections SET category_id = ? WHERE id = ?`, [
+      categoryId,
+      objectionId,
+    ]);
+  }
 }
 
 export interface UpsertCheckInput {
@@ -745,7 +865,7 @@ export class ChecksRepository {
   constructor(private readonly db: SqlExecutor) {}
 
   async upsert(input: UpsertCheckInput): Promise<CachedCheck> {
-    const id = `chk_${input.scopeId}_${input.issueKey}_${input.issueVersionHash.slice(0, 12)}`;
+    const id = stableId('chk', [input.scopeId, input.issueKey, input.issueVersionHash]);
     const now = new Date().toISOString();
 
     await this.db.execute(
@@ -978,6 +1098,7 @@ export interface Repositories {
   cycles: CyclesRepository;
   backfillJobs: BackfillJobsRepository;
   categories: CategoriesRepository;
+  objections: ObjectionsRepository;
   checks: ChecksRepository;
   backtests: BacktestsRepository;
   spendLedger: SpendLedgerRepository;
@@ -990,6 +1111,7 @@ export function createRepositories(db: SqlExecutor): Repositories {
     cycles: new CyclesRepository(db),
     backfillJobs: new BackfillJobsRepository(db),
     categories: new CategoriesRepository(db),
+    objections: new ObjectionsRepository(db),
     checks: new ChecksRepository(db),
     backtests: new BacktestsRepository(db),
     spendLedger: new SpendLedgerRepository(db),

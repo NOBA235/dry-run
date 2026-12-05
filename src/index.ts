@@ -18,6 +18,7 @@ import { syncIssueIncrementally, type JiraTriggerEvent } from './lib/incremental
 import { forgeJiraClient } from './lib/jira-client';
 import { FALLBACK_MODEL_RATES } from './lib/llm-gateway';
 import { createLogger } from './lib/logger';
+import { getPlaybookForScope } from './lib/playbook';
 import { loadSampleData } from './lib/sample-loader';
 import type { BackfillJob, CreateScopeInput, UpdateSettingsInput } from './lib/types';
 import { validateCreateScopeInput, validateUpdateSettingsInput } from './lib/validation';
@@ -238,6 +239,24 @@ adminResolver.define('loadSampleData', async () => {
   } catch (err) {
     logger.error('admin_sample_data_load_failed', { error: err });
     return { ok: false, error: 'Could not load sample data.' };
+  }
+});
+
+adminResolver.define('getScopePlaybook', async ({ payload }) => {
+  try {
+    await ensureMigrationsRun();
+    const scopeId = (payload as { scopeId?: string } | undefined)?.scopeId;
+    if (!scopeId) {
+      return { ok: false, error: 'Scope ID is required.' };
+    }
+    const playbook = await getPlaybookForScope(repos, scopeId);
+    if (!playbook) {
+      return { ok: false, error: 'Review scope not found.' };
+    }
+    return { ok: true, playbook };
+  } catch (err) {
+    logger.error('playbook_read_failed', { error: err });
+    return { ok: false, error: 'Could not load playbook.' };
   }
 });
 

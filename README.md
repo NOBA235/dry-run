@@ -6,8 +6,8 @@ An Atlassian Forge app for **Codegeist 2026** (*Apps for Business Teams*). Dry R
 
 ## Status
 
-- **Completed**: Platform Feasibility Spikes ([spikes/](./spikes/)), Core Foundation (Forge SQL migrations & typed repositories, single cost-guarded Forge LLM gateway, safe structured logger, Jira Admin UI), History Ingestion (`src/lib/cycles.ts`, idempotent & resumable Forge Queue backfill, Jira incremental sync triggers, Admin live progress UI, zero-LLM sample-data loader)
-- **Next**: Objection Extraction & Playbook Canonicalization
+- **Completed**: Platform Feasibility Spikes ([spikes/](./spikes/)), Core Foundation (Forge SQL migrations & typed repositories, single cost-guarded Forge LLM gateway, safe structured logger, Jira Admin UI), History Ingestion (`src/lib/cycles.ts`, idempotent & resumable Forge Queue backfill, Jira incremental sync triggers, zero-LLM sample-data loader), Extraction & Playbooks (`src/lib/prompts.ts`, `src/lib/extraction.ts` with P1 citation verification & single retry, `src/lib/playbook.ts` two-pass canonicalizer & read API, `src/lib/eval-harness.ts` synthetic ground-truth evaluator)
+- **Next**: Rehearsal Engine & Chronological Backtest
 
 ## Architecture Overview
 

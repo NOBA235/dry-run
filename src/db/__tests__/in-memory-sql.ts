@@ -88,6 +88,22 @@ interface StoredCategory {
   updated_at: string;
 }
 
+interface StoredObjection {
+  id: string;
+  scope_id: string;
+  cycle_id: string;
+  issue_key: string;
+  comment_id: string;
+  category_id: string | null;
+  raw_category: string;
+  paraphrase: string;
+  severity: string;
+  evidence_needed: string;
+  prompt_version: string;
+  is_sample: number;
+  created_at: string;
+}
+
 interface StoredCheck {
   id: string;
   scope_id: string;
@@ -124,6 +140,7 @@ export class InMemorySqlExecutor implements SqlExecutor {
   readonly cycles = new Map<string, StoredCycle>(); // keyed by unique (scope_id, issue_key, cycle_number)
   readonly backfillJobs = new Map<string, StoredBackfillJob>();
   readonly categories = new Map<string, StoredCategory>(); // keyed by unique (scope_id, slug)
+  readonly objections = new Map<string, StoredObjection>(); // keyed by unique (cycle_id, comment_id, raw_category)
   readonly checks = new Map<string, StoredCheck>(); // keyed by unique (scope_id, issue_key, hash)
   readonly backtests = new Map<string, StoredBacktest>();
   readonly spendLedger: StoredSpend[] = [];
@@ -179,6 +196,14 @@ export class InMemorySqlExecutor implements SqlExecutor {
       return [...this.categories.values()]
         .filter((c) => c.scope_id === scopeId)
         .sort((a, b) => b.returned_cycle_count - a.returned_cycle_count)
+        .map((r) => ({ ...r })) as Row[];
+    }
+
+    if (sql.includes('FROM objections WHERE scope_id = ?')) {
+      const scopeId = String(params[0]);
+      return [...this.objections.values()]
+        .filter((o) => o.scope_id === scopeId)
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
         .map((r) => ({ ...r })) as Row[];
     }
 
@@ -379,6 +404,51 @@ export class InMemorySqlExecutor implements SqlExecutor {
         updated_at: String(params[10]),
       });
       return { affectedRows: 1 };
+    }
+
+    if (sql.startsWith('DELETE FROM categories WHERE scope_id = ?')) {
+      const scopeId = String(params[0]);
+      let removed = 0;
+      for (const [key, val] of this.categories.entries()) {
+        if (val.scope_id === scopeId) {
+          this.categories.delete(key);
+          removed++;
+        }
+      }
+      return { affectedRows: removed };
+    }
+
+    if (sql.startsWith('INSERT INTO objections')) {
+      const uniqueKey = `${String(params[2])}|${String(params[4])}|${String(params[6])}`;
+      const existing = this.objections.get(uniqueKey);
+      this.objections.set(uniqueKey, {
+        id: existing?.id ?? String(params[0]),
+        scope_id: String(params[1]),
+        cycle_id: String(params[2]),
+        issue_key: String(params[3]),
+        comment_id: String(params[4]),
+        category_id: params[5] === null ? null : String(params[5]),
+        raw_category: String(params[6]),
+        paraphrase: String(params[7]),
+        severity: String(params[8]),
+        evidence_needed: String(params[9]),
+        prompt_version: String(params[10]),
+        is_sample: Number(params[11]),
+        created_at: existing?.created_at ?? String(params[12]),
+      });
+      return { affectedRows: 1 };
+    }
+
+    if (sql.startsWith('UPDATE objections SET category_id = ? WHERE id = ?')) {
+      const categoryId = String(params[0]);
+      const id = String(params[1]);
+      for (const [key, val] of this.objections.entries()) {
+        if (val.id === id) {
+          this.objections.set(key, { ...val, category_id: categoryId });
+          return { affectedRows: 1 };
+        }
+      }
+      return { affectedRows: 0 };
     }
 
     if (sql.startsWith('INSERT INTO checks')) {

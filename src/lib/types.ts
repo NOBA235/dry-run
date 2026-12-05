@@ -41,6 +41,34 @@ export interface UpsertCycleInput {
   isSample?: boolean;
 }
 
+export interface UpsertObjectionInput {
+  scopeId: string;
+  cycleId: string;
+  issueKey: string;
+  commentId: string;
+  categoryId?: string | null;
+  rawCategory: string;
+  paraphrase: string;
+  severity: Severity;
+  evidenceNeeded: string;
+  promptVersion: string;
+  isSample?: boolean;
+}
+
+export interface PlaybookCategoryView extends PlaybookCategory {
+  meetsSupportThreshold: boolean;
+  returnRatePct: number;
+}
+
+export interface PlaybookReadResult {
+  scope: ReviewScope;
+  totalReturnedCycles: number;
+  supportThreshold: number;
+  isSampleData: boolean;
+  isEmpty: boolean;
+  categories: PlaybookCategoryView[];
+}
+
 export interface AppSettings {
   id: 'default';
   budgetCapUsd: number;
