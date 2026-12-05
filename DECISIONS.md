@@ -57,5 +57,14 @@ Decisions are recorded chronologically with context, evidence, and trade-offs.
   - Pass 2 (`src/lib/playbook.ts`): validate that every LLM canonical category maps to >= 1 real extracted raw category (dropping invented categories), preserve up to 3 distinct verified citations per category, and provide synonym-normalized Jaccard clustering (`canonicalizeDeterministic`) as a zero-LLM fallback.
 - **Rationale**: Prevents hallucinated warnings (P1), prevents runaway LLM spend on malformed model responses (P5), and keeps playbook quality measurable via the synthetic ground-truth harness (`src/lib/eval-harness.ts`).
 
+## DEC-010: Rehearsal Thresholds (`supportThreshold = 3`, `topK = 5`), Display-Time P2 Masking & BM25 Fallback
+- **Date**: 2026-12-05 (Rehearsal Engine & Backtest)
+- **Decision**:
+  - Lock default rehearsal thresholds at `supportThreshold = 3` (minimum distinct returned cycles) and `topK = 5` categories per check, editable in Admin settings.
+  - Cache rehearsal results in `checks` keyed by `sha256(scopeId, playbookFingerprint, summary, description, linkedConfluenceText, supportThreshold, topK, promptVersion)` and ALWAYS apply `asUser()` display-time citation visibility masking even on cache hits (P2).
+  - Run Okapi BM25 + trigger/evidence deterministic matching whenever `LlmGateway` blocks (budget cap / kill switch) or errors, or in zero-LLM sample mode.
+- **Evidence**: Chronological 80/20 grid tuning (`supportThreshold ∈ {2,3,4} × topK ∈ {3,5,7}`) showed `topK = 3` drops recall from `1.000` to `0.727` (3 missed flags), while `topK = 5` with `supportThreshold = 3` preserves full recall (`1.000` on the 30-cycle realistic dataset; `0.600` recall / `0.750` precision / `0` false alarms on approved issues on Sample data) while keeping live `claude-haiku-5-5` rehearsal cost around `$0.00081` per check.
+
+
 
 

@@ -901,6 +901,21 @@ export class ChecksRepository {
     };
   }
 
+  async getByHash(
+    scopeId: string,
+    issueKey: string,
+    issueVersionHash: string
+  ): Promise<CachedCheck | null> {
+    const rows = await this.db.query<CheckRow>(
+      `SELECT id, scope_id, issue_key, issue_version_hash, mode, result_json, llm_cost_usd, created_at
+       FROM checks
+       WHERE scope_id = ? AND issue_key = ? AND issue_version_hash = ?
+       LIMIT ?`,
+      [scopeId, issueKey, issueVersionHash, 1]
+    );
+    return rows.length > 0 ? mapCheck(rows[0]) : null;
+  }
+
   async listByScope(scopeId: string): Promise<CachedCheck[]> {
     const rows = await this.db.query<CheckRow>(
       `SELECT id, scope_id, issue_key, issue_version_hash, mode, result_json, llm_cost_usd, created_at

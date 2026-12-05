@@ -207,6 +207,12 @@ export class InMemorySqlExecutor implements SqlExecutor {
         .map((r) => ({ ...r })) as Row[];
     }
 
+    if (sql.includes('FROM checks WHERE scope_id = ? AND issue_key = ? AND issue_version_hash = ?')) {
+      const uniqueKey = `${String(params[0])}|${String(params[1])}|${String(params[2])}`;
+      const row = this.checks.get(uniqueKey);
+      return (row ? [{ ...row }] : []) as Row[];
+    }
+
     if (sql.includes('FROM checks WHERE scope_id = ?')) {
       const scopeId = String(params[0]);
       return [...this.checks.values()]

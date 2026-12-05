@@ -10,6 +10,7 @@ import type { EligibleCycleComment } from './cycles';
 
 export const EXTRACTION_PROMPT_VERSION = 'extract-v1';
 export const CANONICALIZATION_PROMPT_VERSION = 'canon-v1';
+export const REHEARSAL_PROMPT_VERSION = 'rehearse-v1';
 
 export function buildExtractionMessages(
   issueKey: string,
@@ -95,6 +96,57 @@ export function buildCanonicalizationMessages(
     {
       role: 'user',
       content: `Consolidate these ${rawCategories.length} extracted raw categories:\n${JSON.stringify(rawCategories)}`,
+    },
+  ];
+}
+
+export interface RehearsalCategoryPromptItem {
+  slug: string;
+  label: string;
+  fixHint: string;
+  returnedCycleCount: number;
+  totalReturnedCycles: number;
+}
+
+export function buildRehearsalMessages(
+  reviewQueueName: string,
+  submission: { issueKey: string; summary: string; description: string; linkedConfluenceText?: string | null },
+  topCategories: RehearsalCategoryPromptItem[]
+): Message[] {
+  const submissionPayload = {
+    issue_key: submission.issueKey,
+    summary: submission.summary.slice(0, 400),
+    description: submission.description.slice(0, 3500),
+    ...(submission.linkedConfluenceText
+      ? { linked_confluence_excerpt: submission.linkedConfluenceText.slice(0, 2500) }
+      : {}),
+  };
+
+  return [
+    {
+      role: 'system',
+      content: [
+        `You rehearse a draft submission before it goes to "${reviewQueueName}".`,
+        'Check the submission ONLY against the provided historical playbook categories.',
+        'Return ONLY valid JSON matching this exact schema:',
+        '{ "assessments": [ { "category_slug": string, "status": "present" | "missing" | "unclear", "quoted_snippet": string, "reason": string } ] }',
+        'Strict rules:',
+        '1. Evaluate every provided category_slug using ONLY the exact slug strings given.',
+        '2. Mark "missing" ONLY when the submission triggers the category risk AND lacks the required evidence/disclosure.',
+        '3. Mark "present" when the submission clearly satisfies the requirement OR when the category does not apply to this request.',
+        '4. Mark "unclear" when there is not enough detail to be confident.',
+        '5. Always include a short quoted_snippet from the submission (<= 160 chars) supporting your assessment, and calm, supportive wording (never "will be rejected").',
+      ].join('\n'),
+    },
+    {
+      role: 'user',
+      content: [
+        `Playbook categories (${topCategories.length}):`,
+        JSON.stringify(topCategories),
+        '',
+        'Draft submission:',
+        JSON.stringify(submissionPayload),
+      ].join('\n'),
     },
   ];
 }

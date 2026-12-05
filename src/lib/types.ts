@@ -69,6 +69,54 @@ export interface PlaybookReadResult {
   categories: PlaybookCategoryView[];
 }
 
+export interface SubmissionInput {
+  scopeId: string;
+  issueKey: string;
+  summary: string;
+  description: string;
+  linkedConfluenceText?: string | null;
+}
+
+export interface RehearsalCitationView {
+  restricted: boolean;
+  issueKey: string | null;
+  commentId: string | null;
+  paraphrase: string | null;
+}
+
+export interface RehearsalObjectionItem {
+  categorySlug: string;
+  label: string;
+  severity: Severity;
+  returnedCycleCount: number;
+  totalReturnedCycles: number;
+  countText: string;
+  fixHint: string;
+  quotedSnippet: string;
+  reason: string;
+  citations: RehearsalCitationView[];
+  restrictedSourceCount: number;
+}
+
+export interface RehearsalResult {
+  status: 'ok' | 'no_playbook';
+  scopeId: string;
+  scopeName: string;
+  issueKey: string;
+  issueVersionHash: string;
+  mode: RehearsalMode;
+  cacheHit: boolean;
+  isSampleData: boolean;
+  supportThreshold: number;
+  topK: number;
+  checkedCategoryCount: number;
+  likelyObjections: RehearsalObjectionItem[];
+  llmCostUsd: number;
+  fallbackNotice: string | null;
+  promptVersion: string;
+  checkedAt: string;
+}
+
 export interface AppSettings {
   id: 'default';
   budgetCapUsd: number;

@@ -16,16 +16,34 @@ import {
 } from './lib/backfill';
 import { syncIssueIncrementally, type JiraTriggerEvent } from './lib/incremental-sync';
 import { forgeJiraClient } from './lib/jira-client';
-import { FALLBACK_MODEL_RATES } from './lib/llm-gateway';
+import { FALLBACK_MODEL_RATES, LlmGateway } from './lib/llm-gateway';
 import { createLogger } from './lib/logger';
 import { getPlaybookForScope } from './lib/playbook';
+import { rehearseSubmission, type CitationVisibilityChecker } from './lib/rehearsal';
 import { loadSampleData } from './lib/sample-loader';
-import type { BackfillJob, CreateScopeInput, UpdateSettingsInput } from './lib/types';
+import type { BackfillJob, CreateScopeInput, SubmissionInput, UpdateSettingsInput } from './lib/types';
 import { validateCreateScopeInput, validateUpdateSettingsInput } from './lib/validation';
 
 const logger = createLogger('handlers');
 const repos = createRepositories(forgeSqlExecutor);
+const llmGateway = new LlmGateway(repos);
 const adminResolver = new Resolver();
+
+/**
+ * Display-time Jira permission check (Principle P2).
+ * Reads asUser() so citations pointing to restricted issues never leak text.
+ */
+const asUserCitationVisibility: CitationVisibilityChecker = async (issueKey: string) => {
+  const forgeApi = await import('@forge/api');
+  const api = forgeApi.default;
+  const { assumeTrustedRoute } = forgeApi;
+  const res = await api
+    .asUser()
+    .requestJira(assumeTrustedRoute(`/rest/api/3/issue/${encodeURIComponent(issueKey)}?fields=summary`), {
+      headers: { Accept: 'application/json' },
+    });
+  return res.ok;
+};
 
 /**
  * Lifecycle trigger (avi:forge:installed:app / avi:forge:upgraded:app).
@@ -257,6 +275,51 @@ adminResolver.define('getScopePlaybook', async ({ payload }) => {
   } catch (err) {
     logger.error('playbook_read_failed', { error: err });
     return { ok: false, error: 'Could not load playbook.' };
+  }
+});
+
+adminResolver.define('rehearseIssue', async ({ payload }) => {
+  try {
+    await ensureMigrationsRun();
+    const input = payload as Partial<SubmissionInput> | undefined;
+    if (!input?.scopeId || !input?.issueKey || !input?.summary) {
+      return { ok: false, error: 'scopeId, issueKey, and summary are required.' };
+    }
+    const scope = await repos.scopes.getById(input.scopeId);
+    const result = await rehearseSubmission(
+      repos,
+      llmGateway,
+      {
+        scopeId: input.scopeId,
+        issueKey: input.issueKey,
+        summary: input.summary,
+        description: input.description ?? '',
+        linkedConfluenceText: input.linkedConfluenceText ?? null,
+      },
+      {
+        // Sample scopes use synthetic MKT-1xx keys; live scopes verify citation visibility asUser (P2)
+        visibilityChecker: scope?.isSample ? undefined : asUserCitationVisibility,
+      }
+    );
+    return { ok: true, result };
+  } catch (err) {
+    logger.error('rehearsal_handler_failed', { error: err });
+    return { ok: false, error: 'Could not complete rehearsal check.' };
+  }
+});
+
+adminResolver.define('getScopeBacktest', async ({ payload }) => {
+  try {
+    await ensureMigrationsRun();
+    const scopeId = (payload as { scopeId?: string } | undefined)?.scopeId;
+    if (!scopeId) {
+      return { ok: false, error: 'Scope ID is required.' };
+    }
+    const backtest = await repos.backtests.getLatestByScope(scopeId);
+    return { ok: true, backtest };
+  } catch (err) {
+    logger.error('backtest_read_failed', { error: err });
+    return { ok: false, error: 'Could not load backtest results.' };
   }
 });
 
