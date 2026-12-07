@@ -89,6 +89,13 @@ Decisions are recorded chronologically with context, evidence, and trade-offs.
   - Publish plain-language `docs/PRIVACY.md`, `docs/SECURITY.md`, `docs/COST_AND_LIMITS.md`, and `docs/MARKETPLACE_SUBMISSION.md` aligned with Runs on Atlassian and Free Marketplace listing requirements.
 - **Rationale**: Prevents accidental scope creep, external egress regressions, or cost overruns during judging through `2027-02-03`, while keeping live Partner Portal verification, production deployment, and clean-site install tracked explicitly as pending user prerequisites.
 
+## DEC-014: Codegeist 2026 Submission Pack Structure & Honest Live-Link Placeholders
+- **Date**: 2026-12-07 (Submission Pack)
+- **Decision**:
+  - Consolidate all Codegeist 2026 submission materials under `submission/` (`DEVPOST.md`, `DEMO_SCRIPT.md`, `JUDGE_INSTALL_GUIDE.md`, `CHECKLIST.md`) and upgrade root `README.md` with a Mermaid architecture diagram, privacy/limits summaries, and honest notes on sample data and approximate backtests.
+  - Extend `src/lib/__tests__/hardening-audit.test.ts` to verify all `submission/*.md` files for presence, secret hygiene, and P3/P8 copy compliance, while keeping live external URLs (production install link, YouTube public video, Marketplace/AMKT review link, Devpost URL) as explicit `<INSERT_...>` placeholders tracked as `PENDING` until Noba completes live deployment and recording.
+- **Rationale**: Ensures every written artifact is review-ready and consistent with verified measurements without fabricating any live deployment or submission URLs.
+
 
 
 

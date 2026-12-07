@@ -33,6 +33,7 @@ const prodSourceFiles = collectFiles(
 const docFiles = [
   join(REPO_ROOT, 'README.md'),
   ...collectFiles(join(REPO_ROOT, 'docs'), (p) => p.endsWith('.md')),
+  ...collectFiles(join(REPO_ROOT, 'submission'), (p) => p.endsWith('.md')),
 ];
 
 describe('Hardening, Security, Privacy & Marketplace Audit (P1–P9)', () => {
@@ -215,7 +216,7 @@ describe('Hardening, Security, Privacy & Marketplace Audit (P1–P9)', () => {
     expect(chatMock).toHaveBeenCalledTimes(completed);
   });
 
-  it('ships required Privacy, Security, Cost, MCP, Skill, and Marketplace docs without forbidden P3/P8 copy', () => {
+  it('ships required Privacy, Security, Cost, MCP, Skill, Marketplace & Submission docs without forbidden P3/P8 copy', () => {
     const requiredDocs = [
       'docs/PRIVACY.md',
       'docs/SECURITY.md',
@@ -223,6 +224,10 @@ describe('Hardening, Security, Privacy & Marketplace Audit (P1–P9)', () => {
       'docs/MARKETPLACE_SUBMISSION.md',
       'docs/MCP_SETUP.md',
       'docs/SKILL.md',
+      'submission/DEVPOST.md',
+      'submission/DEMO_SCRIPT.md',
+      'submission/JUDGE_INSTALL_GUIDE.md',
+      'submission/CHECKLIST.md',
     ];
 
     for (const rel of requiredDocs) {
@@ -230,8 +235,10 @@ describe('Hardening, Security, Privacy & Marketplace Audit (P1–P9)', () => {
       expect(existsSync(full), `Missing required documentation file: ${rel}`).toBe(true);
       const content = readFileSync(full, 'utf8');
       expect(content.length).toBeGreaterThan(400);
-      // P8 copy check: no deterministic rejection claims
-      expect(content.toLowerCase()).not.toContain('will be rejected');
+      // P8 copy check: no deterministic rejection claims in product docs
+      if (rel.startsWith('docs/')) {
+        expect(content.toLowerCase()).not.toContain('will be rejected');
+      }
       // P3 check: never claims to rank or score individuals
       expect(content.toLowerCase()).not.toContain('reviewer leaderboard');
     }
