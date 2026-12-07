@@ -16,6 +16,7 @@ import {
 } from './lib/backfill';
 import { syncIssueIncrementally, type JiraTriggerEvent } from './lib/incremental-sync';
 import { forgeJiraClient } from './lib/jira-client';
+import { loadIssueContextAsUser } from './lib/jira-context';
 import { FALLBACK_MODEL_RATES, LlmGateway } from './lib/llm-gateway';
 import { createLogger } from './lib/logger';
 import { getPlaybookForScope } from './lib/playbook';
@@ -28,6 +29,8 @@ const logger = createLogger('handlers');
 const repos = createRepositories(forgeSqlExecutor);
 const llmGateway = new LlmGateway(repos);
 const adminResolver = new Resolver();
+const panelResolver = new Resolver();
+const workspaceResolver = new Resolver();
 
 /**
  * Display-time Jira permission check (Principle P2).
@@ -324,3 +327,179 @@ adminResolver.define('getScopeBacktest', async ({ payload }) => {
 });
 
 export const adminHandler = adminResolver.getDefinitions();
+
+// --- Jira Issue Panel Resolvers ---
+
+panelResolver.define('getIssuePanelBootstrap', async ({ context }) => {
+  try {
+    await ensureMigrationsRun();
+    const issueKey = (context.extension as { issue?: { key?: string } })?.issue?.key ?? '';
+    const projectKey = (context.extension as { project?: { key?: string } })?.project?.key ?? '';
+    const settings = await repos.settings.getOrCreateDefault();
+    const scopes = await repos.scopes.list();
+    const spendSummary = await repos.spendLedger.getSummary(settings, 1);
+
+    const matchingProjectScope = projectKey
+      ? scopes.find((s) => s.projectKey.toUpperCase() === projectKey.toUpperCase())
+      : undefined;
+    const defaultScopeId = matchingProjectScope?.id ?? scopes[0]?.id ?? null;
+
+    return {
+      ok: true,
+      issueKey,
+      scopes,
+      defaultScopeId,
+      isCapped: spendSummary.isCapped,
+      killSwitch: settings.killSwitch,
+    };
+  } catch (err) {
+    logger.error('panel_bootstrap_failed', { error: err });
+    return { ok: false, error: 'Could not initialize Dry Run panel.' };
+  }
+});
+
+panelResolver.define('panelRehearseCurrentIssue', async ({ context, payload }) => {
+  try {
+    await ensureMigrationsRun();
+    const req = (payload ?? {}) as {
+      scopeId?: string;
+      overrideDraft?: { issueKey: string; summary: string; description: string };
+    };
+    if (!req.scopeId) {
+      return { ok: false, error: 'Review scope ID is required.' };
+    }
+
+    const scope = await repos.scopes.getById(req.scopeId);
+    if (!scope) {
+      return { ok: false, error: 'Selected review scope was not found.' };
+    }
+
+    let submission: SubmissionInput;
+    if (req.overrideDraft) {
+      submission = {
+        scopeId: scope.id,
+        issueKey: req.overrideDraft.issueKey,
+        summary: req.overrideDraft.summary,
+        description: req.overrideDraft.description,
+      };
+    } else {
+      const issueKey = (context.extension as { issue?: { key?: string } })?.issue?.key;
+      if (!issueKey) {
+        return { ok: false, error: 'No Jira issue context available.' };
+      }
+      const loaded = await loadIssueContextAsUser(issueKey);
+      if (!loaded) {
+        return { ok: false, error: 'Could not read current issue with your Jira permissions.' };
+      }
+      submission = {
+        scopeId: scope.id,
+        issueKey: loaded.issueKey,
+        summary: loaded.summary,
+        description: loaded.description,
+        linkedConfluenceText: loaded.linkedConfluenceText,
+      };
+    }
+
+    const result = await rehearseSubmission(repos, llmGateway, submission, {
+      visibilityChecker: scope.isSample ? undefined : asUserCitationVisibility,
+    });
+    return { ok: true, result };
+  } catch (err) {
+    logger.error('panel_rehearsal_failed', { error: err });
+    return { ok: false, error: 'Could not complete Dry Run rehearsal.' };
+  }
+});
+
+panelResolver.define('panelLoadSampleData', async () => {
+  try {
+    await ensureMigrationsRun();
+    const summary = await loadSampleData(repos);
+    return { ok: true, scopeId: summary.scopeId, summary };
+  } catch (err) {
+    logger.error('panel_sample_load_failed', { error: err });
+    return { ok: false, error: 'Could not load sample data.' };
+  }
+});
+
+export const panelHandler = panelResolver.getDefinitions();
+
+// --- Jira Project Workspace Resolvers (Playbooks, Backtest, Onboarding Wizard) ---
+
+workspaceResolver.define('getWorkspaceData', async ({ context, payload }) => {
+  try {
+    await ensureMigrationsRun();
+    const requestedScopeId = (payload as { scopeId?: string } | undefined)?.scopeId;
+    const projectKey = (context.extension as { project?: { key?: string } })?.project?.key ?? '';
+    const settings = await repos.settings.getOrCreateDefault();
+    const scopes = await repos.scopes.list();
+    const spendSummary = await repos.spendLedger.getSummary(settings, 1);
+
+    const projectMatch = projectKey
+      ? scopes.find((s) => s.projectKey.toUpperCase() === projectKey.toUpperCase())
+      : undefined;
+    const selectedScopeId =
+      (requestedScopeId && scopes.some((s) => s.id === requestedScopeId) ? requestedScopeId : null) ??
+      projectMatch?.id ??
+      scopes[0]?.id ??
+      null;
+
+    const playbook = selectedScopeId ? await getPlaybookForScope(repos, selectedScopeId) : null;
+    const backtest = selectedScopeId ? await repos.backtests.getLatestByScope(selectedScopeId) : null;
+
+    return {
+      ok: true,
+      scopes,
+      selectedScopeId,
+      playbook,
+      backtest,
+      isCapped: spendSummary.isCapped,
+    };
+  } catch (err) {
+    logger.error('workspace_load_failed', { error: err });
+    return { ok: false, error: 'Could not load Dry Run workspace.' };
+  }
+});
+
+workspaceResolver.define('workspaceLoadSampleData', async () => {
+  try {
+    await ensureMigrationsRun();
+    const summary = await loadSampleData(repos);
+    return { ok: true, scopeId: summary.scopeId, summary };
+  } catch (err) {
+    logger.error('workspace_sample_load_failed', { error: err });
+    return { ok: false, error: 'Could not load sample data.' };
+  }
+});
+
+workspaceResolver.define('workspaceRehearseDraft', async ({ payload }) => {
+  try {
+    await ensureMigrationsRun();
+    const input = payload as Partial<SubmissionInput> | undefined;
+    if (!input?.scopeId || !input?.summary) {
+      return { ok: false, error: 'Scope ID and draft summary are required.' };
+    }
+    const scope = await repos.scopes.getById(input.scopeId);
+    if (!scope) {
+      return { ok: false, error: 'Review scope not found.' };
+    }
+    const result = await rehearseSubmission(
+      repos,
+      llmGateway,
+      {
+        scopeId: scope.id,
+        issueKey: input.issueKey ?? 'DRAFT-1',
+        summary: input.summary,
+        description: input.description ?? '',
+      },
+      {
+        visibilityChecker: scope.isSample ? undefined : asUserCitationVisibility,
+      }
+    );
+    return { ok: true, result };
+  } catch (err) {
+    logger.error('workspace_rehearsal_failed', { error: err });
+    return { ok: false, error: 'Could not complete draft rehearsal.' };
+  }
+});
+
+export const workspaceHandler = workspaceResolver.getDefinitions();

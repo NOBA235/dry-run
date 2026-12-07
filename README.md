@@ -6,8 +6,8 @@ An Atlassian Forge app for **Codegeist 2026** (*Apps for Business Teams*). Dry R
 
 ## Status
 
-- **Completed**: Platform Feasibility Spikes ([spikes/](./spikes/)), Core Foundation (Forge SQL migrations & typed repositories, single cost-guarded Forge LLM gateway, safe structured logger, Jira Admin UI), History Ingestion (`src/lib/cycles.ts`, idempotent & resumable Forge Queue backfill, Jira incremental sync triggers, zero-LLM sample-data loader), Extraction & Playbooks (`src/lib/prompts.ts`, `src/lib/extraction.ts`, `src/lib/playbook.ts`, `src/lib/eval-harness.ts`), Rehearsal Engine & Backtest (`src/lib/rehearsal.ts` with version-hash caching, display-time `asUser` citation masking, and Okapi BM25/keyword fallback; `src/lib/backtest.ts` with chronological 80/20 split and parameter grid tuner)
-- **Next**: Product UI (Issue Panel, Playbooks Page, Backtest Page, 3-Step Onboarding Wizard)
+- **Completed**: Platform Feasibility Spikes ([spikes/](./spikes/)), Core Foundation, History Ingestion, Extraction & Playbooks, Rehearsal Engine & Backtest, Product UI (`jira:issuePanel` with all empty/loading/no-playbook/capped/restricted/first-run states, `jira:projectPage` hosting Playbooks with `HorizontalBarChart`, Backtest with `BarChart`, and 3-step `ProgressTracker` onboarding wizard reaching a working rehearsal in under 2 minutes with 0 LLM calls)
+- **Next**: Agent Surface (Rovo Agent, Reusable Actions, `rovo:mcp` Tools, `graph:connector`)
 
 ## Architecture Overview
 

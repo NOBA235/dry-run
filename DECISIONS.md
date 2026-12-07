@@ -65,6 +65,15 @@ Decisions are recorded chronologically with context, evidence, and trade-offs.
   - Run Okapi BM25 + trigger/evidence deterministic matching whenever `LlmGateway` blocks (budget cap / kill switch) or errors, or in zero-LLM sample mode.
 - **Evidence**: Chronological 80/20 grid tuning (`supportThreshold ∈ {2,3,4} × topK ∈ {3,5,7}`) showed `topK = 3` drops recall from `1.000` to `0.727` (3 missed flags), while `topK = 5` with `supportThreshold = 3` preserves full recall (`1.000` on the 30-cycle realistic dataset; `0.600` recall / `0.750` precision / `0` false alarms on approved issues on Sample data) while keeping live `claude-haiku-5-5` rehearsal cost around `$0.00081` per check.
 
+## DEC-011: Product UI Architecture — Native UI Kit Surfaces & Empty-Site 3-Step Wizard
+- **Date**: 2026-12-07 (Product UI)
+- **Decision**:
+  - Expose three native UI Kit (`@forge/react@12.6.0`) surfaces in `manifest.yml`: `jira:issuePanel` (`src/frontend/issue-panel.tsx`), `jira:projectPage` (`src/frontend/workspace.tsx` combining Playbooks `HorizontalBarChart` + `DynamicTable` + citation `Modal`, Backtest `BarChart` + plain explanation, and 3-step `ProgressTracker` onboarding wizard), and `jira:adminPage` (`src/frontend/admin.tsx`).
+  - Auto-select the Quick Setup Wizard tab when a site has zero configured scopes, offering one-click zero-LLM sample data and an interactive before/after draft rehearsal right inside Step 3.
+  - Enforce accessibility labels and calm P8 copy via automated unit tests (`src/lib/__tests__/ui-state.test.ts`).
+- **Rationale**: Keeps the entire frontend 100% native UI Kit with ADS tokens (no Custom UI build overhead), guarantees judges reach a populated playbook and working rehearsal in under two minutes with zero LLM spend (P9), and prevents regressions in copy tone or keyboard/label accessibility.
+
+
 
 
 

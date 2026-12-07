@@ -13,6 +13,24 @@ modules:
       queue: backfill-queue
       function: backfill-consumer-fn
 
+  jira:issuePanel:
+    - key: dry-run-issue-panel
+      resource: issue-panel-ui
+      resolver:
+        function: panel-resolver
+      render: native
+      viewportSize: medium
+      title: "Dry Run"
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  jira:projectPage:
+    - key: dry-run-project-page
+      resource: workspace-ui
+      resolver:
+        function: workspace-resolver
+      render: native
+      title: "Dry Run"
+
   jira:adminPage:
     - key: dry-run-admin
       resource: admin-ui
@@ -38,6 +56,10 @@ modules:
   function:
     - key: admin-resolver
       handler: index.adminHandler
+    - key: panel-resolver
+      handler: index.panelHandler
+    - key: workspace-resolver
+      handler: index.workspaceHandler
     - key: lifecycle-fn
       handler: index.lifecycleHandler
       timeoutSeconds: 120
@@ -50,6 +72,10 @@ modules:
 resources:
   - key: admin-ui
     path: src/frontend/admin.tsx
+  - key: issue-panel-ui
+    path: src/frontend/issue-panel.tsx
+  - key: workspace-ui
+    path: src/frontend/workspace.tsx
 
 permissions:
   scopes:
