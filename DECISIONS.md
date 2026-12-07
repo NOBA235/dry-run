@@ -81,6 +81,14 @@ Decisions are recorded chronologically with context, evidence, and trade-offs.
   - Omit Teamwork Graph API reads (`requestTeamworkGraph`) per DEC-004 mutual-exclusion rule.
 - **Rationale**: Eliminates duplicated business logic across Jira UI, Rovo Chat, and external MCP clients, preserves strict P1/P2/P5/P6 invariants everywhere, and marks the planned feature freeze prior to release hardening and submission.
 
+## DEC-013: Least-Privilege Scope Freeze, Automated P1–P9 Hardening Audit & `$15.00` Spend Ceiling Verification
+- **Date**: 2026-12-07 (Release Hardening & Marketplace Prep)
+- **Decision**:
+  - Freeze `manifest.yml` scopes strictly to `['storage:app', 'read:jira-work']` with zero `permissions.external` egress and zero write scopes (`write:jira-work` omitted).
+  - Lock automated security, privacy, zero-egress, zero-secrets, parameterized-SQL, single-gateway (`@forge/llm` isolated to `src/lib/llm-gateway.ts`), and worst-case `$15.00` burst spend cap assertions in `src/lib/__tests__/hardening-audit.test.ts`.
+  - Publish plain-language `docs/PRIVACY.md`, `docs/SECURITY.md`, `docs/COST_AND_LIMITS.md`, and `docs/MARKETPLACE_SUBMISSION.md` aligned with Runs on Atlassian and Free Marketplace listing requirements.
+- **Rationale**: Prevents accidental scope creep, external egress regressions, or cost overruns during judging through `2027-02-03`, while keeping live Partner Portal verification, production deployment, and clean-site install tracked explicitly as pending user prerequisites.
+
 
 
 
