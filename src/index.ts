@@ -8,12 +8,27 @@ import { ensureMigrationsRun, runMigrations } from './db/migrations';
 import { createRepositories } from './db/repositories';
 import { forgeSqlExecutor } from './db/sql-client';
 import {
+  actionExplainObjection,
+  actionGetPlaybook,
+  actionListTopReturns,
+  actionRehearseIssue,
+  type ExplainObjectionInput,
+  type GetPlaybookInput,
+  type ListTopReturnsInput,
+  type RehearseIssueActionInput,
+} from './lib/agent-actions';
+import {
   forgeBackfillQueue,
   processBackfillBatch,
   resumeBackfill,
   startBackfill,
   type BackfillQueuePayload,
 } from './lib/backfill';
+import {
+  getPreviewFeatureStatus,
+  publishPlaybooksToGraph,
+  validateGraphConnectionConfig,
+} from './lib/graph-publisher';
 import { syncIssueIncrementally, type JiraTriggerEvent } from './lib/incremental-sync';
 import { forgeJiraClient } from './lib/jira-client';
 import { loadIssueContextAsUser } from './lib/jira-context';
@@ -111,6 +126,7 @@ adminResolver.define('getAdminDashboard', async () => {
     const { backfillJobsByScope, cycleCountsByScope } = await buildScopeTelemetry(
       scopes.map((s) => s.id)
     );
+    const previewStatus = await getPreviewFeatureStatus(repos);
 
     return {
       ok: true,
@@ -119,6 +135,7 @@ adminResolver.define('getAdminDashboard', async () => {
       spendSummary,
       backfillJobsByScope,
       cycleCountsByScope,
+      previewStatus,
       supportedModels: Object.keys(FALLBACK_MODEL_RATES),
     };
   } catch (err) {
@@ -503,3 +520,65 @@ workspaceResolver.define('workspaceRehearseDraft', async ({ payload }) => {
 });
 
 export const workspaceHandler = workspaceResolver.getDefinitions();
+
+// --- Reusable Rovo Agent & rovo:mcp Action Handlers ---
+
+function buildActionDeps() {
+  return {
+    repos,
+    gateway: llmGateway,
+    visibilityChecker: asUserCitationVisibility,
+    loadIssueContext: loadIssueContextAsUser,
+  };
+}
+
+export async function getPlaybookActionHandler(payload: GetPlaybookInput) {
+  await ensureMigrationsRun();
+  return actionGetPlaybook(buildActionDeps(), payload ?? {});
+}
+
+export async function rehearseIssueActionHandler(payload: RehearseIssueActionInput) {
+  await ensureMigrationsRun();
+  return actionRehearseIssue(buildActionDeps(), payload ?? {});
+}
+
+export async function explainObjectionActionHandler(payload: ExplainObjectionInput) {
+  await ensureMigrationsRun();
+  return actionExplainObjection(buildActionDeps(), payload ?? { categoryQuery: '' });
+}
+
+export async function listTopReturnsActionHandler(payload: ListTopReturnsInput) {
+  await ensureMigrationsRun();
+  return actionListTopReturns(buildActionDeps(), payload ?? {});
+}
+
+// --- Teamwork Graph Connector Handlers (graph:connector) ---
+
+export async function validateGraphConnectionHandler(event: {
+  formData?: { jiraProjectKey?: string };
+}) {
+  return validateGraphConnectionConfig(event?.formData);
+}
+
+export async function onGraphConnectionChangeHandler(event: {
+  eventType?: 'CREATED' | 'UPDATED' | 'DELETED';
+  connectionId?: string;
+}) {
+  logger.info('graph_connection_changed', {
+    eventType: event?.eventType ?? 'UNKNOWN',
+  });
+  return {
+    acknowledged: true,
+    eventType: event?.eventType ?? 'UNKNOWN',
+  };
+}
+
+export async function graphTaskRunnerHandler(event: {
+  connectionId?: string;
+  formData?: { jiraProjectKey?: string };
+}) {
+  await ensureMigrationsRun();
+  return publishPlaybooksToGraph(repos, event?.connectionId ?? '', {
+    projectKeyFilter: event?.formData?.jiraProjectKey,
+  });
+}

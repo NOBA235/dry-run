@@ -6,8 +6,8 @@ An Atlassian Forge app for **Codegeist 2026** (*Apps for Business Teams*). Dry R
 
 ## Status
 
-- **Completed**: Platform Feasibility Spikes ([spikes/](./spikes/)), Core Foundation, History Ingestion, Extraction & Playbooks, Rehearsal Engine & Backtest, Product UI (`jira:issuePanel` with all empty/loading/no-playbook/capped/restricted/first-run states, `jira:projectPage` hosting Playbooks with `HorizontalBarChart`, Backtest with `BarChart`, and 3-step `ProgressTracker` onboarding wizard reaching a working rehearsal in under 2 minutes with 0 LLM calls)
-- **Next**: Agent Surface (Rovo Agent, Reusable Actions, `rovo:mcp` Tools, `graph:connector`)
+- **Completed**: Platform Feasibility Spikes ([spikes/](./spikes/)), Core Foundation, History Ingestion, Extraction & Playbooks, Rehearsal Engine & Backtest, Product UI, Agent Surface (`rovo:agent` "Dry Run Coach", 4 reusable actions `get-playbook` / `rehearse-issue` / `explain-objection` / `list-top-returns`, `rovo:mcp` tools + [docs/MCP_SETUP.md](./docs/MCP_SETUP.md) + [docs/SKILL.md](./docs/SKILL.md), `graph:connector` playbook publishing, Admin preview status & P6 graceful degradation) — **Feature Freeze Reached**
+- **Next**: Security/Privacy Hardening, Performance & Cost Review, and Marketplace Listing Submission
 
 ## Architecture Overview
 

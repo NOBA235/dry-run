@@ -73,6 +73,15 @@ Decisions are recorded chronologically with context, evidence, and trade-offs.
   - Enforce accessibility labels and calm P8 copy via automated unit tests (`src/lib/__tests__/ui-state.test.ts`).
 - **Rationale**: Keeps the entire frontend 100% native UI Kit with ADS tokens (no Custom UI build overhead), guarantees judges reach a populated playbook and working rehearsal in under two minutes with zero LLM spend (P9), and prevents regressions in copy tone or keyboard/label accessibility.
 
+## DEC-012: Unified Agent Actions Shared Across Rovo Agent, `rovo:mcp`, and `graph:connector` (Feature Freeze)
+- **Date**: 2026-12-07 (Agent Surface)
+- **Decision**:
+  - Implement all four agent capabilities (`get-playbook`, `rehearse-issue`, `explain-objection`, `list-top-returns`) once in `src/lib/agent-actions.ts` and expose the exact same four `action` modules to both `rovo:agent` ("Dry Run Coach") and `rovo:mcp` (`tools:` property verified against `@forge/manifest@13.9.1`).
+  - Publish aggregate playbook categories (only those with verified citations, project-scoped permissions, zero raw comment text) via `graph:connector` (`@forge/teamwork-graph`), lazily imported and wrapped with P6 `"not_available"` graceful degradation.
+  - Omit Teamwork Graph API reads (`requestTeamworkGraph`) per DEC-004 mutual-exclusion rule.
+- **Rationale**: Eliminates duplicated business logic across Jira UI, Rovo Chat, and external MCP clients, preserves strict P1/P2/P5/P6 invariants everywhere, and marks the planned feature freeze prior to release hardening and submission.
+
+
 
 
 

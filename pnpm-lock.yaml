@@ -29,6 +29,9 @@ importers:
       '@forge/sql':
         specifier: ^4.0.11
         version: 4.0.11(typescript@5.9.3)
+      '@forge/teamwork-graph':
+        specifier: ^5.4.1
+        version: 5.4.1(typescript@5.9.3)
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -1000,6 +1003,14 @@ packages:
 
   '@forge/sql@4.0.11':
     resolution: {integrity: sha512-Go9I9WYtidv9EYoX7hJEQP5MFd1zm3LmKnPQeQs0tFKT6qHI0MXE0UrIILBB2yjv/JN06CokLKY1blKYCIrhuw==}
+    peerDependencies:
+      typescript: '>=5.0.0'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
+
+  '@forge/teamwork-graph@5.4.1':
+    resolution: {integrity: sha512-NMo50VMbhEGZURTw21g5FZxxHwRoPKQPnrXL2/4AvJWR87vgn426eSTXK033n8Wpk/UKGSOZbuQAKzHtPJ877Q==}
     peerDependencies:
       typescript: '>=5.0.0'
     peerDependenciesMeta:
@@ -6305,6 +6316,12 @@ snapshots:
       typescript: 5.9.3
 
   '@forge/sql@4.0.11(typescript@5.9.3)':
+    dependencies:
+      '@forge/api': 8.5.1(typescript@5.9.3)
+    optionalDependencies:
+      typescript: 5.9.3
+
+  '@forge/teamwork-graph@5.4.1(typescript@5.9.3)':
     dependencies:
       '@forge/api': 8.5.1(typescript@5.9.3)
     optionalDependencies:

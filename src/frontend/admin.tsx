@@ -33,6 +33,7 @@ import ForgeReconciler, {
   xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import type { PreviewFeatureStatus } from '../lib/graph-publisher';
 import type { AppSettings, BackfillJob, ReviewScope, SpendSummary } from '../lib/types';
 
 interface DashboardResponse {
@@ -43,6 +44,7 @@ interface DashboardResponse {
   spendSummary?: SpendSummary;
   backfillJobsByScope?: Record<string, BackfillJob | null>;
   cycleCountsByScope?: Record<string, number>;
+  previewStatus?: PreviewFeatureStatus;
   supportedModels?: string[];
 }
 
@@ -89,6 +91,7 @@ const AdminApp = () => {
   const [spendSummary, setSpendSummary] = useState<SpendSummary | null>(null);
   const [backfillJobsByScope, setBackfillJobsByScope] = useState<Record<string, BackfillJob | null>>({});
   const [cycleCountsByScope, setCycleCountsByScope] = useState<Record<string, number>>({});
+  const [previewStatus, setPreviewStatus] = useState<PreviewFeatureStatus | null>(null);
   const [supportedModels, setSupportedModels] = useState<string[]>(['claude-haiku-5-5']);
   const [backfillBusyScopeId, setBackfillBusyScopeId] = useState<string | null>(null);
   const [sampleLoading, setSampleLoading] = useState(false);
@@ -123,6 +126,7 @@ const AdminApp = () => {
       setSpendSummary(res.spendSummary);
       setBackfillJobsByScope(res.backfillJobsByScope ?? {});
       setCycleCountsByScope(res.cycleCountsByScope ?? {});
+      setPreviewStatus(res.previewStatus ?? null);
       setSupportedModels(res.supportedModels ?? ['claude-haiku-5-5']);
 
       setBudgetCapStr(res.settings.budgetCapUsd.toFixed(2));
@@ -538,6 +542,7 @@ const AdminApp = () => {
           <Tab>Review Scopes ({scopes.length})</Tab>
           <Tab>Budget &amp; Cost Guard</Tab>
           <Tab>Spend Ledger</Tab>
+          <Tab>Agent &amp; Preview Integrations</Tab>
         </TabList>
 
         <TabPanel>
@@ -827,6 +832,71 @@ const AdminApp = () => {
             ) : (
               <DynamicTable head={spendHead} rows={spendRows} />
             )}
+          </Stack>
+        </TabPanel>
+
+        <TabPanel>
+          <Stack space="space.250">
+            <Box xcss={cardStyle}>
+              <Stack space="space.100">
+                <Inline spread="space-between" alignBlock="center">
+                  <Heading as="h2">Rovo Agent — Dry Run Coach</Heading>
+                  <Lozenge appearance="success">Ready</Lozenge>
+                </Inline>
+                <Text>
+                  Exposes {previewStatus?.rovoAgent.actionsCount ?? 4} cited actions (get-playbook,
+                  rehearse-issue, explain-objection, list-top-returns) in Rovo Chat. Refuses cleanly
+                  when no playbook exists.
+                </Text>
+              </Stack>
+            </Box>
+
+            <Box xcss={cardStyle}>
+              <Stack space="space.100">
+                <Inline spread="space-between" alignBlock="center">
+                  <Heading as="h2">External MCP Tools (rovo:mcp)</Heading>
+                  <Lozenge
+                    appearance={
+                      previewStatus?.rovoMcp.status === 'not_available' ? 'default' : 'moved'
+                    }
+                  >
+                    {previewStatus?.rovoMcp.status === 'not_available'
+                      ? 'Not available'
+                      : 'Preview · Admin toggle required'}
+                  </Lozenge>
+                </Inline>
+                <Text>
+                  {previewStatus?.rovoMcp.setupNote ??
+                    'Preview feature: enable in Atlassian Admin → Connected apps → Tools.'}
+                </Text>
+                <Text>
+                  Endpoint format: {previewStatus?.rovoMcp.endpointTemplate ?? 'https://mcp.atlassian.com/forge/<appId>'}
+                </Text>
+              </Stack>
+            </Box>
+
+            <Box xcss={cardStyle}>
+              <Stack space="space.100">
+                <Inline spread="space-between" alignBlock="center">
+                  <Heading as="h2">Teamwork Graph Connector (graph:connector)</Heading>
+                  <Lozenge
+                    appearance={
+                      previewStatus?.teamworkGraphConnector.status === 'not_available'
+                        ? 'default'
+                        : 'inprogress'
+                    }
+                  >
+                    {previewStatus?.teamworkGraphConnector.status === 'not_available'
+                      ? 'Not available'
+                      : `${previewStatus?.teamworkGraphConnector.publishableCategoriesCount ?? 0} categories publishable`}
+                  </Lozenge>
+                </Inline>
+                <Text>
+                  {previewStatus?.teamworkGraphConnector.setupNote ??
+                    'Publishes aggregate playbook categories (zero raw comment text) into Rovo Search.'}
+                </Text>
+              </Stack>
+            </Box>
           </Stack>
         </TabPanel>
       </Tabs>

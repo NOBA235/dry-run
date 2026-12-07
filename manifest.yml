@@ -39,6 +39,157 @@ modules:
       render: native
       title: "Dry Run"
 
+  rovo:agent:
+    - key: dry-run-coach
+      name: "Dry Run Coach"
+      description: "Rehearses draft submissions against a reviewing team's real historical return patterns, citing past review comments."
+      prompt: >
+        You are Dry Run Coach. Help submitters identify likely objections before sending work to review.
+        Always call the provided Dry Run actions (get-playbook, rehearse-issue, explain-objection, list-top-returns).
+        Strict rules:
+        1. Every objection you report MUST cite exact Jira issue keys and comment IDs returned by the action.
+           If a citation is marked restricted, state "restricted source" and the count — never guess its text.
+        2. Never guess or invent objections. If an action returns found=false or no_playbook, politely refuse and
+           explain that no playbook exists yet for that review queue.
+        3. Use calm, supportive phrasing ("likely objections" to fix before review), avoiding predictive rejection language.
+        4. Analyse by reviewing team/queue only — never score, rank, or evaluate individual people.
+        5. Label sample data clearly as "Sample data" when isSampleData is true.
+      conversationStarters:
+        - "What does Legal usually send back?"
+        - "Rehearse my draft before submitting to Legal"
+        - "Explain the missing comparative claim substantiation objection"
+        - "List the top return reasons across our review queues"
+      actions:
+        - get-playbook
+        - rehearse-issue
+        - explain-objection
+        - list-top-returns
+
+  rovo:mcp:
+    - key: dry-run-mcp
+      name: "Dry Run MCP"
+      tools:
+        - get-playbook
+        - rehearse-issue
+        - explain-objection
+        - list-top-returns
+
+  action:
+    - key: get-playbook
+      name: "Get Review Playbook"
+      function: action-get-playbook-fn
+      actionVerb: GET
+      description: "Returns recurring historical objection categories with counts, fix hints, and verified review citations for a reviewing queue."
+      inputs:
+        reviewQueue:
+          title: "Review Queue"
+          type: string
+          required: false
+          description: "Name of the reviewing queue or team (e.g. Legal Review Queue)."
+        projectKey:
+          title: "Jira Project Key"
+          type: string
+          required: false
+          description: "Optional Jira project key (e.g. MKT)."
+        scopeId:
+          title: "Scope ID"
+          type: string
+          required: false
+          description: "Optional Dry Run scope identifier."
+
+    - key: rehearse-issue
+      name: "Rehearse Issue Draft"
+      function: action-rehearse-issue-fn
+      actionVerb: GET
+      description: "Checks a Jira issue or draft text against the reviewing team's learned playbook and returns cited likely objections."
+      inputs:
+        issueKey:
+          title: "Jira Issue Key"
+          type: string
+          required: false
+          description: "Jira issue key to rehearse (read with the caller's permissions)."
+        reviewQueue:
+          title: "Review Queue"
+          type: string
+          required: false
+          description: "Target reviewing queue (e.g. Legal Review Queue)."
+        draftSummary:
+          title: "Draft Summary"
+          type: string
+          required: false
+          description: "Optional draft summary text when rehearsing outside a saved Jira issue."
+        draftDescription:
+          title: "Draft Description"
+          type: string
+          required: false
+          description: "Optional draft body text when rehearsing outside a saved Jira issue."
+
+    - key: explain-objection
+      name: "Explain Review Objection"
+      function: action-explain-objection-fn
+      actionVerb: GET
+      description: "Explains a specific recurring objection category with historical return counts, suggested fix, and cited past reviews."
+      inputs:
+        categoryQuery:
+          title: "Objection Category"
+          type: string
+          required: true
+          description: "Category slug or keywords (e.g. claim substantiation, legal disclaimer)."
+        reviewQueue:
+          title: "Review Queue"
+          type: string
+          required: false
+          description: "Optional reviewing queue name."
+
+    - key: list-top-returns
+      name: "List Top Review Returns"
+      function: action-list-top-returns-fn
+      actionVerb: GET
+      description: "Lists the most frequent recurring review return reasons with counts and verified citations."
+      inputs:
+        reviewQueue:
+          title: "Review Queue"
+          type: string
+          required: false
+          description: "Optional reviewing queue filter."
+        limit:
+          title: "Limit"
+          type: number
+          required: false
+          description: "Maximum categories to return (1-20, default 5)."
+
+  graph:connector:
+    - key: dry-run-playbook-connector
+      name: "Dry Run Playbooks"
+      icons:
+        light: resource:connector-icon
+        dark: resource:connector-icon
+      objectTypes:
+        - atlassian:document
+      capabilities:
+        replicatesPermissions: true
+        syncFidelity: upsert
+        supportsIncrementalSync: false
+      datasource:
+        formConfiguration:
+          form:
+            - key: playbookSyncConfig
+              type: header
+              title: "Dry Run Playbook Sync"
+              description: "Publishes aggregate Dry Run review playbook categories (with citations, zero raw comment text) into Teamwork Graph for Rovo Search."
+              properties:
+                - key: jiraProjectKey
+                  label: "Optional Jira Project Key Filter"
+                  type: string
+                  isRequired: false
+          validateConnection:
+            function: graph-validate-fn
+        onConnectionChange:
+          function: graph-connection-change-fn
+      orchestration:
+        taskRunner:
+          function: graph-task-runner-fn
+
   trigger:
     - key: dry-run-lifecycle
       function: lifecycle-fn
@@ -68,6 +219,21 @@ modules:
       timeoutSeconds: 900
     - key: incremental-sync-fn
       handler: index.incrementalSyncHandler
+    - key: action-get-playbook-fn
+      handler: index.getPlaybookActionHandler
+    - key: action-rehearse-issue-fn
+      handler: index.rehearseIssueActionHandler
+    - key: action-explain-objection-fn
+      handler: index.explainObjectionActionHandler
+    - key: action-list-top-returns-fn
+      handler: index.listTopReturnsActionHandler
+    - key: graph-validate-fn
+      handler: index.validateGraphConnectionHandler
+    - key: graph-connection-change-fn
+      handler: index.onGraphConnectionChangeHandler
+    - key: graph-task-runner-fn
+      handler: index.graphTaskRunnerHandler
+      timeoutSeconds: 300
 
 resources:
   - key: admin-ui
@@ -76,6 +242,8 @@ resources:
     path: src/frontend/issue-panel.tsx
   - key: workspace-ui
     path: src/frontend/workspace.tsx
+  - key: connector-icon
+    path: assets/icon.svg
 
 permissions:
   scopes:
